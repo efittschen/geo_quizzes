@@ -31,8 +31,9 @@
 // Ordinary rounds count too, for cards on the stack: a wrong click is not known, a quick first-try answer known.
 // One review asks at most 50 cards, and at 200 cards reviewed in a day the due ones wait for the next day; both
 // limits are settings. Putting new cards on the stack has no limit: players arrive knowing a lot already.
-// Catch-up: a card whose chance of being recalled now (FSRS's, see recall) has fallen below 80% (the setting "Rusty
-// below") is rusty, as after a week or two without reviews. Two settings use it. Re-learn rusty cards (on unless
+// Catch-up: a card left a week or more past its due date (the setting "Rusty after", in days) is rusty, as after a
+// week or two without reviews. (Not FSRS's chance of recalling it: with its default parameters that falls too slowly
+// to say so, a card of 10 days still at 83% two weeks late.) Two settings use it. Re-learn rusty cards (on unless
 // turned off): a quiz page offers them to re-learn, a group of its layer at a time (Re-learn: engine/app/review.js),
 // which counts as no review: the cards come up tomorrow instead (relearned). Gentle review (off unless turned on): a
 // review asks rusty cards more gently: the best remembered first, a miss again two questions later, twice the time
@@ -72,7 +73,7 @@
 //                 { round, day }: the most cards one review asks, and the most reviewed in a day;
 //                 perMap: false where "Cards per map" is off (see above);
 //                 catchUp: false where "Re-learn rusty cards" is off, gentle: true where "Gentle review" is on; rusty:
-//                 "Rusty below", in % (see above);
+//                 "Rusty after", in days past its due date (see above);
 //                 rate: how a review's answers are rated, "clock", "quick", "wait", "slow" or "end" (see above);
 //                 the schedule, named as in Anki's options: { algo: "fsrs" or "sm2", retain: FSRS's target
 //                 retention in %, steps: a new card's learning steps in minutes,
@@ -92,7 +93,7 @@ const SRS = (() => {
   const DAY = 864e5, MINUTE = 6e4;
   const ROLLOVER = 4; // a day starts at 4 am, as in Anki
   const MIN_EASE = 1.3, EASY_BONUS = 1.3, EASY_DAYS = 4; // SM-2, as in Anki: the least ease, and what easy adds
-  const OPTS = { easy: 2, fast: 6, limit: 15, round: 50, day: 200, perMap: true, rate: "clock", algo: "fsrs", retain: 90, steps: [1, 10], restep: 10, keep: 50, first: 1, ease: 250, hard: 120, max: 36500, catchUp: true, gentle: false, rusty: 80 };
+  const OPTS = { easy: 2, fast: 6, limit: 15, round: 50, day: 200, perMap: true, rate: "clock", algo: "fsrs", retain: 90, steps: [1, 10], restep: 10, keep: 50, first: 1, ease: 250, hard: 120, max: 36500, catchUp: true, gentle: false, rusty: 7 };
 
 
   // Start (4 am) of the day ts falls in, or of the day n days later: by the calendar, so clock changes don't shift it.
@@ -377,20 +378,19 @@ const SRS = (() => {
   // Cards that can be asked (their question is still in the quiz), and the ones due now, longest due first.
   const all = d => Object.keys(d.c).filter(k => !d.c[k].x);
   const due = (d, now) => all(d).filter(k => d.c[k].d <= now).sort((a, b) => d.c[a].d - d.c[b].d);
-  // How well a card is remembered now: FSRS's chance of recalling it, its retrievability (SM-2's cards with the memory
-  // recollect gives them); 1 while it is still being learned. since: from when (its last answer, or as rusty goes, a
-  // re-learning since).
-  function recall(card, now, since = card && card.l) {
-    if (!card || card.s || since == null) return 1;
-    const c = { st: card.st, df: card.df, i: card.i, e: card.e }; recollect(c);
-    return retrievability(Math.max(0, (now - since) / DAY), c.st);
+  // How well a card is remembered now, as FSRS sees it: its chance of recalling it since its last answer, its
+  // retrievability (SM-2's cards with the memory recollect gives them). Gentle review asks the best remembered first.
+  function recall(card, now) {
+    if (!card || card.l == null) return 1;
+    const c = { st: card.st, df: card.df, i: card.i, e: card.e, s: card.s }; recollect(c);
+    return retrievability(Math.max(0, (now - card.l) / DAY), c.st);
   }
-  // Rusty: remembered less than the setting "Rusty below" (in %), counted from its last answer or its last re-learning,
-  // whichever came later. With their settings on, a page's rusty cards are re-learned a group at a time (its Re-learn),
-  // and a review asks them more gently (engine/app/review.js).
-  const rusty = (card, now, o = opts()) => !!card && !card.x && recall(card, now, Math.max(card.l || 0, card.w || 0)) < o.rusty / 100;
+  // Rusty: due the setting "Rusty after" days ago or more (a card still in its steps too). With their settings on, a
+  // page's rusty cards are re-learned a group at a time (its Re-learn), and a review asks them more gently
+  // (engine/app/review.js).
+  const rusty = (card, now, o = opts()) => !!card && !card.x && card.d != null && now - card.d >= o.rusty * DAY;
   // Cards re-learned: those due before tomorrow come up tomorrow, their memory as it was, so the next review asks
-  // them after a night; w: when, so they are not rusty again at once.
+  // them after a night (and they are rusty no more); w: when.
   function relearned(id, keys, now) {
     const d = deck(id), t = dayStart(now, 1);
     for (const k of keys) { const c = d.c[k]; if (!c) continue; c.w = now; if (c.d < t) c.d = t; }
@@ -639,7 +639,7 @@ const SRS = (() => {
   const RATINGS = ["clock", "quick", "wait", "slow", "end"]; // the setting "Rating" (see the top)
   // The settings' names in store.js.
   const KEPT_AS = [["easy", "easy"], ["fast", "known"], ["limit", "limit"], ["round", "perReview"], ["day", "perDay"], ["perMap", "perMap"], ["rate", "rating"], ["algo", "scheduler"], ["retain", "retention"],
-    ["steps", "steps"], ["restep", "missStep"], ["keep", "kept"], ["first", "firstInterval"], ["ease", "ease"], ["hard", "unsure"], ["max", "longest"], ["catchUp", "catchUp"], ["gentle", "gentle"], ["rusty", "rusty"]];
+    ["steps", "steps"], ["restep", "missStep"], ["keep", "kept"], ["first", "firstInterval"], ["ease", "ease"], ["hard", "unsure"], ["max", "longest"], ["catchUp", "catchUp"], ["gentle", "gentle"], ["rusty", "rustyAfter"]];
   function opts() {
     const kept = STORE.settings(), o = { ...OPTS };
     for (const [here, there] of KEPT_AS) if (kept[there] != null) o[here] = kept[there];
@@ -653,7 +653,7 @@ const SRS = (() => {
     if (typeof o.gentle !== "boolean") o.gentle = OPTS.gentle;
     if (!RATINGS.includes(o.rate)) o.rate = OPTS.rate;
     if (!Array.isArray(o.steps) || !o.steps.every(m => m > 0)) o.steps = OPTS.steps;
-    sane("retain", 70, 97); sane("restep", 0); sane("keep", 0, 100); sane("first", 1); sane("ease", MIN_EASE * 100); sane("hard", 50); sane("max", 1); sane("rusty", 50, 95);
+    sane("retain", 70, 97); sane("restep", 0); sane("keep", 0, 100); sane("first", 1); sane("ease", MIN_EASE * 100); sane("hard", 50); sane("max", 1); sane("rusty", 1, 365);
     return o;
   }
   const setOpts = o => STORE.setSettings(s => { for (const [here, there] of KEPT_AS) if (o[here] != null) s[there] = o[here]; });

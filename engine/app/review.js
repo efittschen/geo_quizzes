@@ -28,13 +28,14 @@
 // no bar, no column, whatever the setting Rating says, and a replay is rated the same way.
 // Ordinary rounds count too, quietly, for cards on the stack: a wrong try is "not known", a first-try answer within the
 // known time "known", a card of Cards as it is rated; a perfect round puts its questions on the stack.
-// Catch-up (srs.js): cards remembered less than the setting "Rusty below" are rusty, as after a week or two away.
-// With "Re-learn rusty cards" on, Re-learn beside Due and All re-learns them, a group of their layer at a time (Nigeria's states: North West, then
-// North East…; Brazil's codes: 1x, 2x…): the group's places named on the map, a tap on one saying what it is (the
-// App's warm), then a round of the whole group, an ordinary round that counts for nothing, its results offering the
-// next group. A group played through puts its cards off until tomorrow (SRS.relearned), so the next review asks them
-// after a night. With "Gentle review" on, a review with rusty cards asks them gently: a layer at a time, the best remembered first, a miss
-// again two questions later, with twice the time limit.
+// Catch-up (srs.js): cards left the setting "Rusty after" days past their due date are rusty, as after a week or two
+// away. With "Re-learn rusty cards" on, Re-learn beside Due and All re-learns them, a group of their layer at a time
+// (Nigeria's states: North West, then North East…; Brazil's codes: 1x, 2x…): the group's places named on the map, a
+// tap on one saying what it is (the App's warm), then a round of the whole group, an ordinary round that counts for
+// nothing, its results offering the next group. A group played through puts its cards off until tomorrow
+// (SRS.relearned), so the next review asks them after a night. With "Gentle review" on, a review with rusty cards asks
+// them gently: a layer at a time, the best remembered first, a miss again two questions later, with twice the time
+// limit.
 //
 //   const review = makeReview(deps)   (deps.play(def): a round started as the App starts one)
 //   review.hooks          what the Game asks of it (game.review): grade, asked, missed, answered, after, finished
