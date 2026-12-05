@@ -38,7 +38,7 @@ function nextShort(ts, now) {
   return n < 60 ? `${n}d` : n < 730 ? `${Math.round(n / 30.4)}mo` : `${(n / 365).toFixed(1)}y`;
 }
 // The heading bar keeps everything on one line, Review and All always: where it has too little room, first "Next in
-// 8 min" becomes "Next 8m", then "← Back to map" an arrow, then Next goes, then the spaces
+// 8 min" becomes "Next 8m", then "← Back to map" an arrow and Settings a gear, then Next goes, then the spaces
 // narrow, then the page's name ("Review") goes (the user's order, 2026-11-10); below that the brand is cut. Worked out
 // by measuring, at every new width.
 const FIT_STEPS = ["short-next", "short-back", "no-next", "tight", "no-title", "squeeze"];
@@ -175,6 +175,19 @@ function render(index, nameByCode) {
     b.onclick = () => { REVIEW_MAP.open(place, quiz, kind, null); showTab("map"); window.scrollTo({ top: Math.max(0, $("tabs").getBoundingClientRect().top + window.scrollY - 8), behavior: "smooth" }); };
     return b;
   };
+  // Re-learn on a line with rusty cards (a quiz's, a layer's, a group's; srs.js), after its name (which is cut, not
+  // it, where the line is short): its quiz page re-learns them, a group at a time (engine/app/review.js), and comes
+  // back here. n: how many; spec: '<layer>#<group>', either left out.
+  const relearnLink = (cell, d, n, spec = "") => {
+    if (!n || !SRS.opts().catchUp) return;
+    const name = document.createElement("span"), a = document.createElement("a"), u = new URL(d.quiz.url, location.href);
+    name.className = "nm"; name.append(...cell.childNodes);
+    u.searchParams.set("relearn", spec); u.searchParams.set("return", "review.html");
+    a.href = u.href; a.className = "chip relearn"; a.setAttribute("aria-label", `Re-learn ${n}`);
+    a.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/></svg><span class="rl-word">Re-learn </span>${n}`; // (a phone: the arrow and the number)
+    a.title = "Cards you haven't reviewed for a week past their due date, re-learned a group at a time (counts as no review)";
+    cell.append(name, a);
+  };
   // A card's name opens the card (card-view.js), where it is from said above it.
   const opensCard = (td, d, c, place) => {
     td.classList.add("opens");
@@ -233,6 +246,7 @@ function render(index, nameByCode) {
     const P = `p:${place}`;
     return [tree(row("place", th, list, [mapButton(place), placeMenuOf(place, list)]), P), ...list.map((d) => {
       const Q = `q:${d.id}`, cards = SRS.cardList(d.id).sort((a, b) => a.due - b.due), called = STORE.quiz(d.id).called || {};
+      const deckNow = SRS.deck(d.id), rusty = cards.filter((c) => SRS.rusty(deckNow.c[c.key], now)); // (for Re-learn)
       // A container's cards, each on a line of its own (depth: how far in; lines: the branches above that go on past
       // them, at those offsets).
       const cardRows = (list, parent, depth, lines = []) => list.map((c) => {
@@ -253,6 +267,7 @@ function render(index, nameByCode) {
       a.textContent = d.quiz.title;
       td.title = d.quiz.title;
       td.append(a);
+      relearnLink(td, d, rusty.length);
       // A quiz with cards of several layers (island groups, provinces…): each layer on a line of its own, to be
       // reviewed or removed by itself. The quiz's own line is then the sum of them, and a layer named
       // like its quiz (the "Area codes" of "Area Codes", next to "First digit") is told apart: "Full codes".
@@ -284,11 +299,13 @@ function render(index, nameByCode) {
       // lv: the groups' level (1 under the quiz's line, 2 under a layer's); lines: the branches above that go on past them.
       const groupOf = Object.fromEntries(Object.entries(STORE.quiz(d.id).grouped || {}).map(([kind, list]) => [kind, new Map(list.flatMap(([title, items]) => items.map((it) => [it, title])))]));
       const inGroup = (c, title) => groupOf[c.kind] && groupOf[c.kind].get(c.item) === title;
+      const rustyIn = (kind, group = null) => rusty.filter((c) => c.kind === kind && (!group || inGroup(c, group))).length;
       const X = (lv) => 16 + 26 * lv, guide = (lines) => lines.map((x) => `linear-gradient(var(--line),var(--line)) no-repeat ${x}px 0/1.5px 100%`).join(",") || "none";
       const levelCls = (lv, last) => ["layer", lv === 2 ? "map" : lv === 3 ? "lv3" : "", last ? "last" : ""].filter(Boolean).join(" ");
       const groupRows = (l, lv, parent, lines) => l.groups.flatMap((g, i) => {
         const last = i === l.groups.length - 1, cell = document.createElement("td"), G = `g:${d.id}|${l.key}|${g.title}`, below = [...lines, ...(last ? [] : [X(lv)])];
         cell.textContent = cell.title = g.title;
+        relearnLink(cell, d, rustyIn(l.key, g.title), `${l.key}#${g.title}`);
         cell.style.setProperty("--lines", guide(lines));
         const maps = g.maps.length > 1 ? g.maps : [];
         // (no ⋯ of its own: a gap as wide, so its buttons line up with the others')
@@ -307,6 +324,7 @@ function render(index, nameByCode) {
         const last = i === named.length - 1, maps = kids(l) || grouped(l);
         const cell = document.createElement("td");
         cell.textContent = cell.title = l.label;
+        relearnLink(cell, d, rustyIn(l.key), l.key);
         const cls = ["layer", maps ? "parent" : "", last ? "last" : ""].filter(Boolean).join(" "), L = `l:${d.id}|${l.key}`;
         return [tree(row(cls, cell, [l], [mapButton(place, d.id, l.key), menu(`“${d.title}”, ${l.label}`, l.key, null, l.maps.map((m) => m.look))], { id: d.id, key: l.key, quiz: d.quiz }), L, Q),
           ...(grouped(l) ? groupRows(l, 2, L, last ? [] : [42]) : maps ? mapRows(l, true, !last) : cardRows(cards.filter((c) => c.kind === l.key), L, 2, last ? [] : [42]))];

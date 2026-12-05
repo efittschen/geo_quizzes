@@ -164,6 +164,16 @@ main > .map-wrap:first-child{margin-top:24px}
 .chip:hover{border-color:var(--ink)}
 .chip.due{background:var(--due-bg);border-color:var(--due-edge)}
 .chip.due:hover{border-color:var(--ink)}
+/* Re-learn on a line with rusty cards (review.js relearnLink): a small chip after its name */
+a.chip.relearn{min-width:0;margin-left:8px;padding:0 8px;font-size:.78rem;font-weight:600;text-decoration:none;white-space:nowrap;vertical-align:1px}
+a.chip.relearn svg{display:none;width:11px;height:11px;margin-right:3px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.decks.stack td > .nm{display:inline-block;max-width:calc(100% - 8em);overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+@media (max-width:760px){
+  a.chip.relearn{margin-left:5px;padding:0 6px}
+  a.chip.relearn svg{display:inline}
+  a.chip.relearn .rl-word{display:none}
+  .decks.stack td > .nm{max-width:calc(100% - 4.4em)}
+}
 .chip:disabled{opacity:.45;cursor:default;border-color:var(--line)}
 .run{display:flex;flex-wrap:wrap;gap:4px 18px;list-style:none;margin:14px 0 0;padding:0;color:var(--muted)}
 .run li{display:flex;align-items:center;gap:6px}
@@ -182,9 +192,10 @@ main > .map-wrap:first-child{margin-top:24px}
 .head-due .ghost{padding:5px 14px;white-space:nowrap}
 .site-header.wide nav{padding-left:18px;border-left:1.5px solid var(--line)}
 /* (what gives way where the bar has too little room, in this order: review.js, fitHeader) */
-.head-due .next-short,.site-header .back-short{display:none}
+.head-due .next-short,.site-header .back-short,.site-header .set-short{display:none}
 .site-header.short-next .next-long{display:none} .site-header.short-next .next-short{display:inline}
-.site-header.short-back .back-long{display:none} .site-header.short-back .back-short{display:inline}
+.site-header.short-back :is(.back-long,.set-long){display:none} .site-header.short-back :is(.back-short,.set-short){display:inline}
+.site-header .set-short{width:18px;height:18px;vertical-align:-3px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round} /* (Settings as a gear) */
 .site-header.short-back nav{padding-left:12px}
 .site-header.no-next .head-due .next{display:none}
 .site-header.wide .brand{white-space:nowrap}
@@ -193,7 +204,7 @@ main > .map-wrap:first-child{margin-top:24px}
 .site-header.tight .head-due .review-go{gap:6px}
 .site-header.tight .head-due .primary{padding:7px 14px}
 .site-header.tight .head-due .ghost{padding:5px 10px}
-.site-header.tight nav{padding-left:8px}
+.site-header.tight nav{padding-left:8px;gap:10px}
 .site-header.no-title .page-title{display:none}
 .site-header.squeeze .brand-row{flex-shrink:1;min-width:0;overflow:hidden}
 .site-header.squeeze .brand{overflow:hidden;text-overflow:ellipsis}

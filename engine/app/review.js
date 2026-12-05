@@ -33,7 +33,9 @@
 // (Nigeria's states: North West, then North East…; Brazil's codes: 1x, 2x…): the group's places named on the map, a
 // tap on one saying what it is (the App's warm), then a round of the whole group, an ordinary round that counts for
 // nothing, its results offering the next group. A group played through puts its cards off until tomorrow
-// (SRS.relearned), so the next review asks them after a night. With "Gentle review" on, a review with rusty cards asks
+// (SRS.relearned), so the next review asks them after a night. The review page's Re-learn on a quiz's, a layer's or a
+// group's line opens the page as ?relearn=<layer>#<group> (either may be left out) and is gone back to once the
+// re-learning ends (?return). With "Gentle review" on, a review with rusty cards asks
 // them gently: a layer at a time, the best remembered first, a miss again two questions later, with twice the time
 // limit.
 //
@@ -162,7 +164,10 @@ export function makeReview({ quiz, model, map, game, storage, screens, setup, pl
   // (this page as a stop of a practice over several quizzes: its place in it, from 1; see srs.js startPractice)
   const practiceAt = Math.max(0, parseInt(new URLSearchParams(location.search).get('run'), 10) || 0);
   // (the page a practice of this quiz goes back to, ?return: the review page's tab it was started on; only this site's pages)
+  // (?relearn: the review page's Re-learn, see above; then back to ?return)
+  const relearnSpec = new URLSearchParams(location.search).get('relearn');
   const practiceBack = (() => { const b = new URLSearchParams(location.search).get('return'); if (!b) return null; try { const u = new URL(b, root); return u.origin === new URL(root).origin ? u.href : null; } catch (e) { return null; } })();
+  const relearnBack = relearnSpec != null ? practiceBack : null;
   async function travel() {
     stack();
     index ||= fetch(root + 'data/site/quizzes.json').then(r => r.json()).then(j => j.quizzes.filter(q => !q.hidden)).catch(() => [{ id: page, url: location.pathname }]);
@@ -424,26 +429,27 @@ export function makeReview({ quiz, model, map, game, storage, screens, setup, pl
   }
 
   /* ---------- Re-learn: the rusty cards, a group of their layer at a time ---------- */
-  // R: the re-learning, { units: [{ play, ids, keys, way, title }] in the order of the review's rounds and the layer's
-  // groups, i: the one on now, done: those played through }. A unit is a group of a layer as its round list has them,
+  // R: the re-learning, { units: [{ play, ids, keys, way, title, group }] in the order of the review's rounds and the
+  // layer's groups, i: the one on now, done: those played through }. A unit is a group of a layer as its round list has them,
   // all of its places, on the map its rusty cards are asked on; a layer without groups, its rusty cards alone.
   let R = null;
   const next = document.createElement('button');
   next.className = 'primary'; next.type = 'button'; next.hidden = true;
   $('menuBtn').before(next);
-  function relearn() {
-    const { deck, items } = stack(), now = Date.now();
-    const keys = SRS.all(deck).filter(c => items[c] && SRS.rusty(deck.c[c], now)), units = [], layers = new Map();
+  // (spec: '<layer>#<group>', the review page's line: those alone)
+  function relearn(spec = '') {
+    const { deck, items } = stack(), now = Date.now(), [layer, group] = spec.split('#');
+    const keys = SRS.all(deck).filter(c => items[c] && SRS.rusty(deck.c[c], now) && (!layer || rules.parse(c).family === layer)), units = [], layers = new Map();
     for (const { play: key, ids, way } of rules.plan(SRS, keys, items, deck, how())) { // (a layer on a map: one list)
       const k = key + '\n' + way.look;
       (layers.get(k) || layers.set(k, { key, way, ids: [] }).get(k)).ids.push(...ids);
     }
     for (const { key, way, ids } of layers.values()) {
       const P0 = model.kinds.playOf(key), K = P0.kind, groups = K.groups && K.groups.length > 1 ? K.groups : null;
-      const parts = groups ? groups.filter(g => ids.some(id => g.ids.includes(id))).map(g => [`${P0.label} · ${g.title}`, g.ids]) : [[P0.label, ids]];
-      for (const [title, of] of parts) units.push({ play: key, ids: of, keys: of.map(id => cardFor(P0, id, way.look)), way, title });
+      const parts = groups ? groups.filter(g => (!group || g.title === group) && ids.some(id => g.ids.includes(id))).map(g => [`${P0.label} · ${g.title}`, g.ids, g.title]) : [[P0.label, ids, null]];
+      for (const [title, of, g] of parts) units.push({ play: key, ids: of, keys: of.map(id => cardFor(P0, id, way.look)), way, title, group: g });
     }
-    if (!units.length) return;
+    if (!units.length) { if (spec) screens.ui.toast('Nothing to re-learn here now'); return; }
     R = { units, i: 0, done: 0 };
     step();
   }
@@ -469,6 +475,7 @@ export function makeReview({ quiz, model, map, game, storage, screens, setup, pl
   function stop() {
     const n = R ? R.done : 0;
     R = null; next.hidden = true;
+    if (relearnBack) { location.href = relearnBack; return; } // (opened from the review page: back there)
     openSetup(); syncButtons();
     if (n) screens.ui.toast(`Re-learned ${plural(n, ['group', 'groups'])}: their cards come up for review tomorrow`);
   }
@@ -523,6 +530,7 @@ export function makeReview({ quiz, model, map, game, storage, screens, setup, pl
   // ?cards: opened out of sight by the review page, to give old cards their map (stack): done
   if (window.parent !== window && new URLSearchParams(location.search).has('cards')) parent.postMessage('geoquizzes:cards', '*');
   if (new URLSearchParams(location.search).has('review')) queueMicrotask(travel);
+  if (relearnSpec != null) queueMicrotask(() => relearn(relearnSpec)); // (the review page's Re-learn)
 
   return {
     hooks: { grade, asked, missed, answered, after, finished },
