@@ -164,16 +164,9 @@ main > .map-wrap:first-child{margin-top:24px}
 .chip:hover{border-color:var(--ink)}
 .chip.due{background:var(--due-bg);border-color:var(--due-edge)}
 .chip.due:hover{border-color:var(--ink)}
-/* Re-learn on a line with rusty cards (review.js relearnLink): a small chip after its name */
-a.chip.relearn{min-width:0;margin-left:8px;padding:0 8px;font-size:.78rem;font-weight:600;text-decoration:none;white-space:nowrap;vertical-align:1px}
-a.chip.relearn svg{display:none;width:11px;height:11px;margin-right:3px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.decks.stack td > .nm{display:inline-block;max-width:calc(100% - 8em);overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
-@media (max-width:760px){
-  a.chip.relearn{margin-left:5px;padding:0 6px}
-  a.chip.relearn svg{display:inline}
-  a.chip.relearn .rl-word{display:none}
-  .decks.stack td > .nm{max-width:calc(100% - 4.4em)}
-}
+/* Re-learn's column (review.js relearnLink): a line's rusty cards, a chip like Learned's that is a link */
+a.chip.relearn{text-decoration:none}
+.decks.stack.no-relearn col.c-relearn{width:0} .decks.stack.no-relearn tr > :nth-child(4){padding:0;font-size:0} /* (the setting off) */
 .chip:disabled{opacity:.45;cursor:default;border-color:var(--line)}
 .run{display:flex;flex-wrap:wrap;gap:4px 18px;list-style:none;margin:14px 0 0;padding:0;color:var(--muted)}
 .run li{display:flex;align-items:center;gap:6px}
@@ -247,7 +240,7 @@ a.chip.relearn svg{display:none;width:11px;height:11px;margin-right:3px;fill:non
 /* the stack: its columns as wide whatever is open, and every line as high, low; a name too long for its column
    ends in … (all of it on hover) */
 .decks.stack{table-layout:fixed}
-.decks.stack col.c-due{width:100px} .decks.stack col.c-learned{width:100px} .decks.stack col.c-more{width:44px} .decks.stack col.c-grades{width:212px}
+.decks.stack col.c-due{width:100px} .decks.stack col.c-learned{width:100px} .decks.stack col.c-relearn{width:100px} .decks.stack col.c-more{width:44px} .decks.stack col.c-grades{width:212px}
 .decks.stack tbody tr{height:38px}
 .decks.stack th.mid,.decks.stack td.mid{padding-left:4px;padding-right:4px}
 .decks.stack td.more-cell{padding-left:0;padding-right:8px;text-align:right}
@@ -418,7 +411,7 @@ a.ghost.off{opacity:.45;pointer-events:none}
 @media (max-width:520px){
   .decks th,.decks td{padding:8px 8px}
   .decks .next{display:none}
-  .decks.stack col.c-due{width:62px} .decks.stack col.c-learned{width:62px} .decks.stack col.c-more{width:28px} .decks.stack col.c-grades{width:34px}
+  .decks.stack col.c-due{width:62px} .decks.stack col.c-learned{width:62px} .decks.stack col.c-relearn{width:62px} .decks.stack col.c-more{width:28px} .decks.stack col.c-grades{width:34px}
   .decks.stack td.more-cell{padding-right:2px}
   .chip{min-width:2.7rem;padding:1px 7px;font-size:.84rem}
   .decks.stack thead th{padding-left:4px;padding-right:4px;font-size:.62rem;letter-spacing:0}

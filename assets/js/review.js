@@ -175,18 +175,16 @@ function render(index, nameByCode) {
     b.onclick = () => { REVIEW_MAP.open(place, quiz, kind, null); showTab("map"); window.scrollTo({ top: Math.max(0, $("tabs").getBoundingClientRect().top + window.scrollY - 8), behavior: "smooth" }); };
     return b;
   };
-  // Re-learn on a line with rusty cards (a quiz's, a layer's, a group's; srs.js), after its name (which is cut, not
-  // it, where the line is short): its quiz page re-learns them, a group at a time (engine/app/review.js), and comes
-  // back here. n: how many; spec: '<layer>#<group>', either left out.
-  const relearnLink = (cell, d, n, spec = "") => {
-    if (!n || !SRS.opts().catchUp) return;
-    const name = document.createElement("span"), a = document.createElement("a"), u = new URL(d.quiz.url, location.href);
-    name.className = "nm"; name.append(...cell.childNodes);
+  // Under Re-learn, on a line with rusty cards (a quiz's, a layer's, a group's; srs.js): how many, a link to its quiz
+  // page, which re-learns them a group at a time (engine/app/review.js) and comes back here. relearn: [deck, how many,
+  // '<layer>#<group>' (either left out)].
+  const relearnLink = ([d, n, spec = ""]) => {
+    if (!n || !SRS.opts().catchUp) return [];
+    const a = document.createElement("a"), u = new URL(d.quiz.url, location.href);
     u.searchParams.set("relearn", spec); u.searchParams.set("return", "review.html");
-    a.href = u.href; a.className = "chip relearn"; a.setAttribute("aria-label", `Re-learn ${n}`);
-    a.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/></svg><span class="rl-word">Re-learn </span>${n}`; // (a phone: the arrow and the number)
-    a.title = "Cards you haven't reviewed for a week past their due date, re-learned a group at a time (counts as no review)";
-    cell.append(name, a);
+    a.href = u.href; a.className = "chip relearn"; a.textContent = n; a.setAttribute("aria-label", `Re-learn ${n}`);
+    a.title = "Cards a week or more past their due date, re-learned a group at a time (counts as no review)";
+    return [a];
   };
   // A card's name opens the card (card-view.js), where it is from said above it.
   const opensCard = (td, d, c, place) => {
@@ -219,8 +217,9 @@ function render(index, nameByCode) {
     return tr;
   };
   // A line: its name, then under Due the button that reviews its due cards (with nothing due: when the soonest of its
-  // cards is), under Learned the one that reviews all of them, and its ⋯.
-  const row = (cls, head, list, extra = [], layer = null) => {
+  // cards is), under Learned the one that reviews all of them, under Re-learn its rusty cards (relearn, see
+  // relearnLink), and its ⋯.
+  const row = (cls, head, list, extra = [], layer = null, relearn = null) => {
     const tr = document.createElement("tr");
     tr.className = cls;
     const cell = (content, className) => {
@@ -234,10 +233,12 @@ function render(index, nameByCode) {
     if (due && sum(list, "due")) cell([due], "mid");
     else cell([dueWhen(Math.min(...list.map((d) => d.next)), now)], "mid when");
     cell(all ? [all] : [], "mid");
+    cell(relearn ? relearnLink(relearn) : [], "mid");
     cell(extra, "more-cell");
     return tr;
   };
   const byDue = (a, b) => sum(b[1], "due") - sum(a[1], "due") || a[0].localeCompare(b[0]);
+  $("deck-rows").closest("table").classList.toggle("no-relearn", !SRS.opts().catchUp); // (Re-learn off: no column)
   $("deck-rows").replaceChildren(...[...places].sort(byDue).flatMap(([place, list]) => {
     const th = document.createElement("th");
     th.scope = "rowgroup";
@@ -258,7 +259,7 @@ function render(index, nameByCode) {
         const cell = (text, cls) => { const td = document.createElement("td"); td.textContent = text; if (cls) td.className = cls; return td; };
         const due = cell("", c.due <= now ? "mid due" : "mid");
         due.append(dueWhen(c.due, now));
-        tr.append(name, due, cell(span(c.interval), "mid"), cell(""));
+        tr.append(name, due, cell(span(c.interval), "mid"), cell(""), cell(""));
         return tree(tr, null, parent);
       });
       const td = document.createElement("td");
@@ -267,7 +268,6 @@ function render(index, nameByCode) {
       a.textContent = d.quiz.title;
       td.title = d.quiz.title;
       td.append(a);
-      relearnLink(td, d, rusty.length);
       // A quiz with cards of several layers (island groups, provinces…): each layer on a line of its own, to be
       // reviewed or removed by itself. The quiz's own line is then the sum of them, and a layer named
       // like its quiz (the "Area codes" of "Area Codes", next to "First digit") is told apart: "Full codes".
@@ -305,12 +305,11 @@ function render(index, nameByCode) {
       const groupRows = (l, lv, parent, lines) => l.groups.flatMap((g, i) => {
         const last = i === l.groups.length - 1, cell = document.createElement("td"), G = `g:${d.id}|${l.key}|${g.title}`, below = [...lines, ...(last ? [] : [X(lv)])];
         cell.textContent = cell.title = g.title;
-        relearnLink(cell, d, rustyIn(l.key, g.title), `${l.key}#${g.title}`);
         cell.style.setProperty("--lines", guide(lines));
         const maps = g.maps.length > 1 ? g.maps : [];
         // (no ⋯ of its own: a gap as wide, so its buttons line up with the others')
         const gap = () => { const x = document.createElement("span"); x.className = "more-gap"; return x; };
-        return [tree(row(levelCls(lv, last), cell, [g], [mapButton(place, d.id, l.key), gap()], { id: d.id, key: l.key, group: g.title, quiz: d.quiz }), G, parent),
+        return [tree(row(levelCls(lv, last), cell, [g], [mapButton(place, d.id, l.key), gap()], { id: d.id, key: l.key, group: g.title, quiz: d.quiz }, [d, rustyIn(l.key, g.title), `${l.key}#${g.title}`]), G, parent),
           ...(maps.length ? maps.flatMap((m, j) => {
             const mlast = j === maps.length - 1, mc = document.createElement("td"), M = `${G}|${m.look}`;
             mc.textContent = lookLabel(m.look, city);
@@ -324,12 +323,11 @@ function render(index, nameByCode) {
         const last = i === named.length - 1, maps = kids(l) || grouped(l);
         const cell = document.createElement("td");
         cell.textContent = cell.title = l.label;
-        relearnLink(cell, d, rustyIn(l.key), l.key);
         const cls = ["layer", maps ? "parent" : "", last ? "last" : ""].filter(Boolean).join(" "), L = `l:${d.id}|${l.key}`;
-        return [tree(row(cls, cell, [l], [mapButton(place, d.id, l.key), menu(`“${d.title}”, ${l.label}`, l.key, null, l.maps.map((m) => m.look))], { id: d.id, key: l.key, quiz: d.quiz }), L, Q),
+        return [tree(row(cls, cell, [l], [mapButton(place, d.id, l.key), menu(`“${d.title}”, ${l.label}`, l.key, null, l.maps.map((m) => m.look))], { id: d.id, key: l.key, quiz: d.quiz }, [d, rustyIn(l.key), l.key]), L, Q),
           ...(grouped(l) ? groupRows(l, 2, L, last ? [] : [42]) : maps ? mapRows(l, true, !last) : cardRows(cards.filter((c) => c.kind === l.key), L, 2, last ? [] : [42]))];
       }) : grouped(named[0]) ? groupRows(named[0], 1, Q, []) : onlyMaps ? mapRows(named[0], false, false) : cardRows(cards, Q, 1);
-      return [tree(row(several || onlyMaps ? "sum" : "", td, [d], [mapButton(place, d.id), menu(`“${d.title}”`, null, null, [...new Set(d.layers.flatMap((l) => l.maps.map((m) => m.look)))])]), Q, P), ...layers];
+      return [tree(row(several || onlyMaps ? "sum" : "", td, [d], [mapButton(place, d.id), menu(`“${d.title}”`, null, null, [...new Set(d.layers.flatMap((l) => l.maps.map((m) => m.look)))])], null, [d, rusty.length]), Q, P), ...layers];
     }).flat()];
   }));
   showTree();
