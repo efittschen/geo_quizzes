@@ -36,7 +36,7 @@
 //   geoquizzes.settings         { easy, known, limit: the review clock's three times in seconds; perReview, perDay: the most
 //                                 cards in one review and in one day; sound: false once answers are no longer said
 //                                 aloud (see engine/formats/index.js); listOpen: true once a quiz's list of answers
-//                                 to pick from is opened (it starts folded; see engine/modes/typed.js); panelSmall: the quiz page's panel made small
+//                                 to pick from is opened (it starts folded; see engine/modes/typed.js); panelSmall: the quiz page's panel minimized
 //                                 (true) or not (false) while playing, once chosen (see engine/app/app.js); the review schedule (see srs.js): scheduler
 //                                 ("fsrs" or "sm2"), retention, steps, missStep, kept, firstInterval, ease, unsure, longest;
 //                                 perMap: false where "Cards per map" is off (a question's cards on several maps are

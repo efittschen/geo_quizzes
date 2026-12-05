@@ -104,7 +104,7 @@ for (const [rel, file] of [['manifest', 'manifest.webmanifest'], ['apple-touch-i
         <button class="ghost" id="soundBtn" type="button" hidden></button>
         <button class="ghost" id="restartBtn" type="button">Restart</button>
         <button class="ghost" id="endBtn" type="button">End round</button>
-        <button class="ghost" id="minBtn" type="button" aria-pressed="false" aria-label="Smaller panel" title="Smaller panel"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M8 4v12"/><path class="pane" d="M3.5 4.5h4v11h-4z"/></svg></button>
+        <button class="ghost" id="minBtn" type="button" aria-pressed="false" aria-label="Minimize the panel" title="Minimize the panel"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M8 4v12"/><path class="pane" d="M3.5 4.5h4v11h-4z"/></svg></button>
       </div>
     </section>
 
