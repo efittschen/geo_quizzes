@@ -400,6 +400,58 @@ body > .rv-rate{position:fixed;top:50%}
   .learn-map{width:104px}
   .learn-photos .ph{width:80px}
 }
+/* the panel made small while playing (.mini: its button beside End round, engine/app/app.js), for a window that shares
+   the screen or a handheld's short one: the header a slim bar, the name and the numbers smaller, the maps one picture
+   that opens the rest and Coverage (as on a phone, ./setup-menu.css). On a wide window the panel a narrow column; on a
+   tall one (a screen split in two, side by side) a bar across the map's top: the question, the numbers, the answer and
+   the buttons on a line, the clock and the ticks under them. Not on a phone, upright or on its side (touched, 760 px
+   wide or 430 px tall or less): it has its own. */
+#minBtn{display:grid;place-items:center;margin-left:auto;padding:0 8px;align-self:stretch}
+#minBtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5}
+#minBtn .pane{stroke:none}
+#minBtn[aria-pressed="true"] .pane{fill:currentColor}
+.app.nomap #minBtn,.app.cards #minBtn{display:none}
+@media (pointer:coarse) and (max-width:760px),(pointer:coarse) and (max-height:430px){ #minBtn{display:none} }
+@media (pointer:fine),(min-width:761px) and (min-height:431px){
+  body:has(.app.mini:not(.nomap,.cards)) .qbar{padding-block:7px}
+  body:has(.app.mini:not(.nomap,.cards)) .qbar :is(.qbar-home,h1){font-size:1.15rem}
+  .app.mini:not(.nomap,.cards) .bigname{font-size:2rem}
+  .app.mini:not(.nomap,.cards) .bigname.asking{font-size:1.2rem}
+  .app.mini:not(.nomap,.cards) .stats b{font-size:1.1rem}
+  .app.mini:not(.nomap,.cards) .stats span{font-size:.68rem}
+  .app.mini:not(.nomap,.cards) .feedback{min-height:0;padding:7px 10px;font-size:.88rem}
+  .app.mini:not(.nomap,.cards) .feedback .c{font-size:.82rem}
+  .app.mini:not(.nomap,.cards) #play > .row{flex-wrap:nowrap;gap:6px}
+  .app.mini:not(.nomap,.cards) #play > .row .ghost{padding:5px 10px;font-size:.85rem}
+  .app.mini:not(.nomap,.cards) .typed .primary.small{padding:7px 12px}
+  .app.mini .mapbar{right:10px;bottom:32px;flex-direction:column-reverse;align-items:flex-end;gap:6px}
+  .app.mini .sm-now{appearance:none;display:flex;padding:3px;border:1.5px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:var(--shadow);cursor:pointer}
+  .app.mini .sm-now[aria-expanded="true"]{border-color:var(--ink)}
+  .app.mini .sm-maps{display:none;flex-direction:column;align-items:flex-end;gap:6px;padding:8px;border-radius:14px;background:var(--panel);box-shadow:0 8px 26px rgba(0,0,0,.25)}
+  .app.mini .mapbar.open .sm-maps{display:flex}
+  .app.mini .sm-maps .sm-strip,.app.mini .sm-maps .sm-cover{box-shadow:none}
+  .app.mini .sm-maps .sm-cover{order:1}
+  @media (min-aspect-ratio:1301/1000){
+    .app.mini:not(.nomap,.cards){grid-template-columns:minmax(200px,236px) 1fr;grid-template-rows:1fr}
+    .app.mini:not(.nomap,.cards) .panel{padding:12px 14px;gap:8px;max-height:none;border-right:1px solid var(--line);border-bottom:0}
+  }
+  @media (max-aspect-ratio:13/10){
+    .app.mini:not(.nomap,.cards){grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+    .app.mini:not(.nomap,.cards) .panel{padding:8px 16px 10px;border-right:0;border-bottom:1px solid var(--line);max-height:42vh;max-height:42dvh}
+    .app.mini:not(.nomap,.cards) #play{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 18px}
+    .app.mini:not(.nomap,.cards) #play > *{order:1}
+    .app.mini:not(.nomap,.cards) #play > :is(.photo,.shape,.bigname,.card,.typed,.dial,.ask){order:0}
+    .app.mini:not(.nomap,.cards) #play > .row{order:2;margin-left:auto}
+    .app.mini:not(.nomap,.cards) #play > :is(.picklist,.rv-timer,.ticks){order:3;flex:1 0 100%}
+    .app.mini:not(.nomap,.cards) #play > .stats{display:flex;gap:14px}
+    .app.mini:not(.nomap,.cards) #play > .stats div{flex-direction:row;align-items:baseline;gap:4px}
+    .app.mini:not(.nomap,.cards) #play > .feedback{flex:1 1 220px}
+    .app.mini:not(.nomap,.cards) #play > .typed{flex:1 1 260px}
+    .app.mini:not(.nomap,.cards) #play > .picklist{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));max-height:min(18vh,150px)}
+    .app.mini:not(.nomap,.cards) #play > .photo{width:auto;height:min(22vh,170px)}
+    .app.mini:not(.nomap,.cards) .ask{margin:0}
+  }
+}
 @media (prefers-reduced-motion:reduce){
   *{animation:none!important;transition:none!important}
 }

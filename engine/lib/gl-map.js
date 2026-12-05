@@ -231,8 +231,8 @@ function glMap(stage, svg, S) {
   const TOK = /[MmLlHhVvQqCcAaZz]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g;
   // The parts of a path of M, L, H, V, Q, C, A and Z commands: { p: [x, y, x, y, …], closed }; a curve (the letter
   // boards' tiles have round corners, engine/types/lang.js) in six straight steps. Arcs (the circle of a dot) only where asked
-  // (arcs: the highlights and the rest on top, which the browser drew as SVG before): elsewhere a dot drawn as a circle
-  // stays the point it starts at, drawn as the dot its look makes of it.
+  // (arcs: the highlights and the rest on top, which the browser drew as SVG before, and an area drawn as a circle, as
+  // Ceuta is): elsewhere a dot drawn as a circle stays the point it starts at, drawn as the dot its look makes of it.
   function parse(d, arcs) {
     const out = [], t = d.match(TOK) || []; let cur = null, x = 0, y = 0, sx = 0, sy = 0, cmd = 'M';
     const to = () => { if (!cur) { cur = { p: [x, y], closed: false }; out.push(cur); } else cur.p.push(x, y); };
@@ -429,7 +429,7 @@ function glMap(stage, svg, S) {
   const trisOf = (g, kind) => (g.tris[kind] ??= trianglesOf(g.d, kind, g.arcs));
   function tapOf(g, place) {
     const pk = place.join(',');
-    if (!g.tap || g.tap.pk !== pk) { const parts = placed(g.d instanceof ReadyPath ? g.d.parts.map(s => ({ p: [...s.p], closed: s.closed })) : parse(g.d, false), place), all = parts.flatMap(s => s.p); g.tap = { pk, parts, box: all.length ? boxOf(all) : [0, 0, 0, 0] }; }
+    if (!g.tap || g.tap.pk !== pk) { const parts = placed(g.d instanceof ReadyPath ? g.d.parts.map(s => ({ p: [...s.p], closed: s.closed })) : parse(g.d, g.arcs), place), all = parts.flatMap(s => s.p); g.tap = { pk, parts, box: all.length ? boxOf(all) : [0, 0, 0, 0] }; }
     return g.tap;
   }
 
@@ -583,9 +583,9 @@ function glMap(stage, svg, S) {
   // a layer read again; its block built anew where a shape, an outline, a place or a form is not as it was (true)
   function readLayer(B) {
     B.all = false; B.looks.clear();
-    const arcs = ON_TOP.has(B.id), old = B.items;
+    const old = B.items;
     B.items = collect(B.id, false).map(([n, chain, chainKey], i) => {
-      const look = lookOf(n, B.id, chain, chainKey), g = geoOf(n, dOf(n), arcs);
+      const look = lookOf(n, B.id, chain, chainKey), g = geoOf(n, dOf(n), ON_TOP.has(B.id) || (B.id === 'regions' && !look.round));
       return (n.item = { n, i, chain, chainKey, look, g, place: placeOf(n), form: formOf(g, look, B.id) });
     });
     const same = B.items.length === old.length && B.items.every((it, i) => { const o = old[i]; return it.n === o.n && it.g === o.g && it.form === o.form && it.place.every((v, k) => v === o.place[k]); });

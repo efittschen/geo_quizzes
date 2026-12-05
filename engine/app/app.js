@@ -64,8 +64,21 @@ export function createApp({ quiz, model, map, game, modes, formats, screens, sto
     $('app').classList.toggle('reviewing', !!review && review.active() && playing);
     if (id !== 'setup') setup.close();
     map.receive(RECEIVERS[id]);
+    minPanel();
     layout();
   }
+
+  // The panel made small while playing (.mini, ../css/quiz-page.css), for a window that shares the screen: its button
+  // beside End round, the choice kept (the settings' panelSmall). Until one is made, small on a handheld's short screen
+  // on its side (the AYN Thor's top screen), not on an iPhone or iPad (-webkit-touch-callout: Safari on iOS alone).
+  const HANDHELD = '(min-width:761px) and (min-height:420px) and (max-height:720px) and (min-aspect-ratio:17/10) and (pointer:coarse)';
+  const small = () => { const s = storage.settings().panelSmall; return s !== undefined ? s : matchMedia(HANDHELD).matches && !CSS.supports('-webkit-touch-callout', 'none'); };
+  function minPanel() {
+    const on = view === 'play' && small(), b = $('minBtn'), name = on ? 'Larger panel' : 'Smaller panel';
+    $('app').classList.toggle('mini', on);
+    b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', name); b.title = name;
+  }
+  $('minBtn').onclick = () => { const on = !small(); storage.keepSettings(s => { s.panelSmall = on; }); minPanel(); };
 
   // What a play waits for: the areas' own outlines where it takes them, its layer's words (and those of the layer it is
   // in another language of)
