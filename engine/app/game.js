@@ -39,7 +39,7 @@ export function createGame({ quiz, model, map, storage, formats }) {
     if (P.format === 'shape') def.look.map = 'quiz';
     if (quiz.single) { def.look.map = 'free'; def.look.back = quiz.back || def.look.back; }
     mode = m; opts = o; format = formats.of(P);
-    round = model.round({ play: P, items: def.items, retry: def.retry, review: def.review, look: def.look, t0: def.t0 });
+    round = model.round({ play: P, items: def.items, retry: def.retry, review: def.review, look: def.look, t0: def.t0, ordered: def.ordered });
     map.use(def.look.map); layout(); map.back(def.look.back || 'quiz'); map.clear();
     if (def.box && !map.plain()) map.frame(def.box);
     if (def.whole && !def.box && !map.plain()) map.home();

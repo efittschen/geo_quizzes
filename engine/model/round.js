@@ -1,7 +1,8 @@
 // A round's run: what is asked, what an answer does, the score. No page and no clock of its own: the time comes from
 // now(), and a review's grade by the clock from the Game (grade).
 //
-//   const r = makeRound({ play, items, retry, review, look: { map, back }, t0 }, { quiz, random, now })
+//   const r = makeRound({ play, items, retry, review, look: { map, back }, t0, ordered }, { quiz, random, now })
+//                             (ordered: the items asked in their order, not shuffled: a catch-up review's)
 //   r.asked()                 the question now: { id, pos, group (Type code: the codes asked with it) }, null at the end
 //   r.answer(input, grade)    an answer, one of:
 //                               { area }   a tap on the map (on every area of the item, where the kind asks all)
@@ -21,7 +22,7 @@
 //   r.giveUp(grade)           Type code: the codes shown, the question missed
 //   r.state                   { i, score, streak, best, points, res } for the panel; r.queue, r.items, r.play
 //   r.result()                { items, queue, res, score, n, points, best, ms, complete, missed }
-//   r.again(id)               an item asked once more at the end (a review's card missed)
+//   r.again(id, soon)         an item asked once more at the end (a review's card missed), or after soon more questions
 //
 // An outcome: { kind, id, … }
 //   kind 'right'   the question answered: result (0 first try, 1, 2, 3 missed), members (the items answered: a code
@@ -41,7 +42,7 @@ const PLAIN_MAPS = ['street', 'bare', 'sat'];
 export function makeRound(def, { quiz, random, now }) {
   const P = def.play, K = P.kind, single = quiz.single || null;
   const shuffle = list => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  let queue = single ? def.items.slice() : shuffle(def.items);
+  let queue = single || def.ordered ? def.items.slice() : shuffle(def.items);
   const code = P.code || null;
   if (code) queue = queue.map((id, n) => [id, n]).sort((a, b) => code.depth(a[0]) - code.depth(b[0]) || a[1] - b[1]).map(x => x[0]);
   const S = { i: 0, score: 0, streak: 0, best: 0, points: 0, res: [] }, t0 = def.t0 ?? now();
@@ -209,7 +210,7 @@ export function makeRound(def, { quiz, random, now }) {
     rest: () => (q.id === undefined ? [] : rest(q.id)),
     needAll: () => q.id !== undefined && needAll(q.id),
     answer, board, match, giveUp, result,
-    again(id) { queue.push(id); if (q.id === undefined) begin(); }, // (a review: a card missed comes back at the end)
+    again(id, soon) { queue.splice(soon == null ? queue.length : Math.min(queue.length, S.i + soon), 0, id); if (q.id === undefined) begin(); }, // (a review: a card missed comes back, at the end or soon)
     reveal() { if (q.id === undefined || q.revealed) return null; q.revealed = true; return { kind: 'shown', id: q.id, rest: rest(q.id) }; },
   };
 }

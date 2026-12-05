@@ -28,6 +28,13 @@
 // no bar, no column, whatever the setting Rating says, and a replay is rated the same way.
 // Ordinary rounds count too, quietly, for cards on the stack: a wrong try is "not known", a first-try answer within the
 // known time "known", a card of Cards as it is rated; a perfect round puts its questions on the stack.
+// Catch-up (srs.js): cards remembered less than the setting "Rusty below" are rusty, as after a week or two away.
+// With "Re-learn rusty cards" on, Re-learn beside Due and All re-learns them, a group of their layer at a time (Nigeria's states: North West, then
+// North East…; Brazil's codes: 1x, 2x…): the group's places named on the map, a tap on one saying what it is (the
+// App's warm), then a round of the whole group, an ordinary round that counts for nothing, its results offering the
+// next group. A group played through puts its cards off until tomorrow (SRS.relearned), so the next review asks them
+// after a night. With "Gentle review" on, a review with rusty cards asks them gently: a layer at a time, the best remembered first, a miss
+// again two questions later, with twice the time limit.
 //
 //   const review = makeReview(deps)   (deps.play(def): a round started as the App starts one)
 //   review.hooks          what the Game asks of it (game.review): grade, asked, missed, answered, after, finished
@@ -35,10 +42,10 @@
 //   review.active()       a review is being played
 //   review.away()         End with nothing answered: back to where a run or a practice was started (true), or not
 
-const RATE_TIME = 4000, LEAD = 1500, GROUP_PAUSE = 700;
+const RATE_TIME = 4000, LEAD = 1500, GROUP_PAUSE = 700, SOON = 2;
 
-export function makeReview({ quiz, model, map, game, storage, screens, setup, play, root, srs: SRS, waitsFor }) {
-  const { $, feedback, fmt } = screens.ui, rules = model.review, page = storage.page;
+export function makeReview({ quiz, model, map, game, storage, screens, setup, play, root, srs: SRS, waitsFor, warm, openSetup }) {
+  const { $, feedback, fmt, plural } = screens.ui, rules = model.review, page = storage.page;
   const { MISSED, UNSURE, KNOWN, INSTANT } = SRS, CLASS = [3, 1, 0, 0], RESULT = ['got', 't2', 't3', 'miss'], SAID = ['bad', 'unsure', 'ok', 'ok'];
   const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const here = () => rules.lookOf({ map: game.def.look.map, back: map.backShown });
@@ -52,18 +59,21 @@ export function makeReview({ quiz, model, map, game, storage, screens, setup, pl
 
   /* ---------- Due and All ---------- */
   const wrap = document.createElement('div'); wrap.className = 'rv-go'; wrap.id = 'reviewWrap';
-  wrap.innerHTML = '<button class="ghost small" id="reviewDue" type="button"></button><button class="ghost small" id="reviewAll" type="button"></button>';
+  wrap.innerHTML = '<button class="ghost small" id="reviewDue" type="button"></button><button class="ghost small" id="reviewAll" type="button"></button><button class="ghost small" id="reviewRelearn" type="button" hidden></button>';
   { const h1 = document.querySelector('#qbar h1'), row = document.createElement('div'); row.className = 'brand-row'; h1.replaceWith(row); row.append(h1, wrap); } // (beside the title in the header)
-  const due = wrap.querySelector('#reviewDue'), all = wrap.querySelector('#reviewAll');
+  const due = wrap.querySelector('#reviewDue'), all = wrap.querySelector('#reviewAll'), again = wrap.querySelector('#reviewRelearn');
   function syncButtons() {
-    const now = Date.now(), s = SRS.stats(stack().deck, now), limit = !SRS.dayLeft(now);
+    const now = Date.now(), deck = stack().deck, s = SRS.stats(deck, now), limit = !SRS.dayLeft(now);
     wrap.hidden = !s.total;
     due.disabled = !s.due || limit;
     due.textContent = `Due ${s.due}`; all.textContent = `All ${s.total}`;
     due.title = !s.total ? '' : !s.due ? `Next ${SRS.until(s.next, now)}` : limit ? 'Daily limit' : '';
+    const n = SRS.opts().catchUp ? SRS.all(deck).filter(c => SRS.rusty(deck.c[c], now)).length : 0;
+    again.hidden = !n; again.textContent = `Re-learn ${n}`; again.title = `${plural(n, ['card', 'cards'])} you haven't seen in a while, a group at a time (counts as no review)`;
   }
   due.onclick = () => open('due');
   all.onclick = () => open('all');
+  again.onclick = () => relearn();
   const syncIfShown = () => { if (!document.hidden && !$('setup').hidden) syncButtons(); };
   document.addEventListener('visibilitychange', syncIfShown);
   setInterval(syncIfShown, 15000);
@@ -78,9 +88,12 @@ export function makeReview({ quiz, model, map, game, storage, screens, setup, pl
   /* ---------- a review: cards in shuffled order, whatever their kind ---------- */
   function open(which, drawn) {
     const { deck, items } = stack(), run = which === 'run' ? SRS.run() : null;
-    const keys = run ? drawn.keys.filter(c => items[c]) : shuffle(SRS.pick([{ id: page, ...deck }], which === 'all', Date.now()).map(c => c.key));
+    let keys = run ? drawn.keys.filter(c => items[c]) : shuffle(SRS.pick([{ id: page, ...deck }], which === 'all', Date.now()).map(c => c.key));
     if (!keys.length) return false;
+    const now = Date.now(), rusty = new Set(SRS.opts().gentle ? keys.filter(c => SRS.rusty(deck.c[c], now)) : []);
+    if (rusty.size) keys = gently(keys, deck, now);
     S = {
+      rusty, // (Gentle review: its rusty cards, asked gently)
       chain: !!run, next: run && drawn.next, leaving: false,
       res: [], total: keys.length, n: [0, 0, 0], counted: new Set(), list: [],
       t0: performance.now() - (run && isFinite(run.t) ? Date.now() - run.t : 0), // (a review over several quizzes: since it began)
@@ -91,6 +104,14 @@ export function makeReview({ quiz, model, map, game, storage, screens, setup, pl
     $('app').classList.remove('moving');
     nextRound();
     return true;
+  }
+  // A catch-up review's order: a layer at a time, the layer with the best remembered card first, and in each the best
+  // remembered first, so the first answers come easily
+  function gently(keys, deck, now) {
+    const sure = c => SRS.recall(deck.c[c], now), layer = c => rules.parse(c).family, at = new Map();
+    const best = keys.slice().sort((a, b) => sure(b) - sure(a));
+    for (const c of best) if (!at.has(layer(c))) at.set(layer(c), at.size);
+    return best.sort((a, b) => at.get(layer(a)) - at.get(layer(b)));
   }
   // (the map picked during the review, as far as this page has it)
   const lookFor = way => {
@@ -107,7 +128,7 @@ export function makeReview({ quiz, model, map, game, storage, screens, setup, pl
     S.way = way;
     // a new round clears the panel and the map; the last answer and what was said of it stay
     const said = S.asked ? [fb.className, [...fb.childNodes]] : null;
-    play({ play: P0, items: ids, retry: true, review: true, look: { map: way.map, back: way.back, ...lookFor(way) }, t0: S.t0 });
+    play({ play: P0, items: ids, retry: true, review: true, ordered: S.rusty.size > 0, look: { map: way.map, back: way.back, ...lookFor(way) }, t0: S.t0 });
     light(P0);
     const label = $('sScore').nextElementSibling; if (label) label.textContent = 'Known';
     if (said) { fb.className = said[0]; fb.replaceChildren(...said[1]); }
@@ -170,6 +191,7 @@ export function makeReview({ quiz, model, map, game, storage, screens, setup, pl
     hand = null;
     if (!q) return;
     const P0 = game.def.play, o = SRS.opts(), cards = P0.mode === 'cards';
+    if (game.def.relearn) { P = null; bar.hidden = true; return; } // (re-learning: no clock, and nothing counts)
     if (cards) { // (rated by hand: no clock)
       if (!game.def.review) { P = null; return; }
       if (S.prev) unmark();
@@ -185,7 +207,8 @@ export function makeReview({ quiz, model, map, game, storage, screens, setup, pl
     const easy = replay ? -1 : t.easy;
     if (!game.def.review) { P = { t: performance.now() + (q.pos ? 0 : LEAD), easy, fast: t.known, missed: false }; return; }
     if (S.prev && P0.kind.areas[q.id].some(a => S.prev.areas.includes(a))) unmark(); // (the last answer must not give this one away)
-    Object.assign(S, { t: performance.now() + (S.asked ? 0 : LEAD), easy, fast: t.known, limit: t.limit, late: false, again: replay, rate: o.rate });
+    const limit = S.rusty.has(key) && !replay ? t.limit * 2 : t.limit; // (a rusty card: twice the time)
+    Object.assign(S, { t: performance.now() + (S.asked ? 0 : LEAD), easy, fast: t.known, limit, late: false, again: replay, rate: o.rate });
     if (!S.asked) map.home();
     showStats();
     bar.hidden = false;
@@ -233,6 +256,7 @@ export function makeReview({ quiz, model, map, game, storage, screens, setup, pl
   // (rated: Cards' rating, whatever the round: the card's schedule takes it as it is)
   function answered(id, result, n, rated) {
     const P0 = game.def.play, K = P0.kind, right = result === 0, cards = rated != null;
+    if (game.def.relearn) return null;
     if (!game.def.review) {
       if (n && !right && P) P.missed = false; // (each missed code of a group counts as missed)
       const key = cardFor(P0, id, here()), c = SRS.deck(page).c[key];
@@ -266,7 +290,10 @@ export function makeReview({ quiz, model, map, game, storage, screens, setup, pl
     queueMicrotask(() => { // (after the Game has said its own)
       screens.question.said(how && how.green ? 'ok' : SAID[g], g === MISSED ? told : cards ? `✓ ${told}` : `✓ ${told} · ${S.secs.toFixed(1)} s`, card ? [`Next ${SRS.until(card.d, now)}`] : []);
     });
-    if (g === MISSED && !S.chain) {
+    if (g === MISSED && S.rusty.has(key) && !['pairs', 'cards'].includes(P0.mode)) {
+      game.round.again(id, SOON); // (a catch-up review: two questions later, in this round)
+      if (!S.chain) S.total++;
+    } else if (g === MISSED && !S.chain) {
       if (S.rounds.length) rules.enqueue(S.rounds, P0.key, id, S.way); else { game.round.again(id); $('ticks').append(document.createElement('i')); }
       S.total++;
     }
@@ -395,7 +422,59 @@ export function makeReview({ quiz, model, map, game, storage, screens, setup, pl
     }, titles));
   }
 
+  /* ---------- Re-learn: the rusty cards, a group of their layer at a time ---------- */
+  // R: the re-learning, { units: [{ play, ids, keys, way, title }] in the order of the review's rounds and the layer's
+  // groups, i: the one on now, done: those played through }. A unit is a group of a layer as its round list has them,
+  // all of its places, on the map its rusty cards are asked on; a layer without groups, its rusty cards alone.
+  let R = null;
+  const next = document.createElement('button');
+  next.className = 'primary'; next.type = 'button'; next.hidden = true;
+  $('menuBtn').before(next);
+  function relearn() {
+    const { deck, items } = stack(), now = Date.now();
+    const keys = SRS.all(deck).filter(c => items[c] && SRS.rusty(deck.c[c], now)), units = [], layers = new Map();
+    for (const { play: key, ids, way } of rules.plan(SRS, keys, items, deck, how())) { // (a layer on a map: one list)
+      const k = key + '\n' + way.look;
+      (layers.get(k) || layers.set(k, { key, way, ids: [] }).get(k)).ids.push(...ids);
+    }
+    for (const { key, way, ids } of layers.values()) {
+      const P0 = model.kinds.playOf(key), K = P0.kind, groups = K.groups && K.groups.length > 1 ? K.groups : null;
+      const parts = groups ? groups.filter(g => ids.some(id => g.ids.includes(id))).map(g => [`${P0.label} · ${g.title}`, g.ids]) : [[P0.label, ids]];
+      for (const [title, of] of parts) units.push({ play: key, ids: of, keys: of.map(id => cardFor(P0, id, way.look)), way, title });
+    }
+    if (!units.length) return;
+    R = { units, i: 0, done: 0 };
+    step();
+  }
+  // the group on now: its places named on the map (the App's warm), then its round
+  function step() {
+    const u = R.units[R.i], P0 = model.kinds.playOf(u.play), look = { map: u.way.map, back: u.way.back };
+    const go = () => warm({ play: P0, ids: u.ids, look, step: `Re-learn · ${R.i + 1} of ${R.units.length}`, title: u.title,
+      sub: `${plural(u.ids.length, ['place', 'places'])}, named on the map: tap one to see what it is, then practise them. This counts as no review.` },
+    () => play({ play: P0, items: u.ids, relearn: true, look }), stop);
+    const wait = waitsFor(P0);
+    if (wait.length) Promise.all(wait).then(go, () => {}); else go();
+  }
+  // its round over: played through, its cards come up tomorrow; the results offer the next group (or the end)
+  function relearnt(result) {
+    const u = R.units[R.i];
+    if (!result.ended && !u.played) { SRS.relearned(page, u.keys, Date.now()); u.played = true; R.done++; syncButtons(); }
+    const last = R.i + 1 >= R.units.length;
+    next.hidden = false;
+    next.textContent = last ? 'Done' : `Next: ${R.units[R.i + 1].title}`;
+    next.onclick = () => { next.hidden = true; if (last) stop(); else { R.i++; step(); } };
+    $('rLine').textContent += ` · re-learn ${R.i + 1} of ${R.units.length}`;
+  }
+  function stop() {
+    const n = R ? R.done : 0;
+    R = null; next.hidden = true;
+    openSetup(); syncButtons();
+    if (n) screens.ui.toast(`Re-learned ${plural(n, ['group', 'groups'])}: their cards come up for review tomorrow`);
+  }
+
   function finished(result) {
+    next.hidden = true;
+    if (result.def.relearn) { if (R) relearnt(result); return; }
     // (a rating left open: its filled one; Pick in 4 s carries it on into the page's next round)
     if (!(C && !C.wait && !C.go && result.def.review && !result.ended && S && S.rounds.length)) rate(null, 'quiet');
     listBox.hidden = true;

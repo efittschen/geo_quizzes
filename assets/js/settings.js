@@ -1,11 +1,12 @@
-// Settings page: the review settings: the clock's times, the limits per review and per day, "Cards per map" and the
-// schedule; "Your data": what this browser keeps, as a file to download or put back; "Google street map": the
+// Settings page: the review settings: the clock's times, the limits per review and per day, "Cards per map", Catch-up
+// and the schedule; "Your data": what this browser keeps, as a file to download or put back; "Google street map": the
 // player's own key; and "Online copy": a place of the player's own where their browsers meet (see sync.js).
 
 const $ = (id) => document.getElementById(id);
 
 // The settings (see srs.js): the three times of the clock and "Rating" (by the clock, or by hand: Pick in 4 s, Pick
-// and wait, Pick when slow, Pick at the end), the two limits, "Cards per map", and the schedule: which
+// and wait, Pick when slow, Pick at the end), the two limits, "Cards per map", Catch-up ("Re-learn rusty cards" and
+// "Gentle review", each on or off, and below what chance of recall a card is rusty), and the schedule: which
 // scheduler (FSRS or SM-2), and its options, with the names they have in Anki; only those of the chosen scheduler show.
 // onChange: the limits change the buttons; onCards: "Cards per map" turned off has made a question's cards one.
 function initSettings(onChange, onCards) {
@@ -15,6 +16,10 @@ function initSettings(onChange, onCards) {
     const o = SRS.opts();
     for (const key of NUMBERS) $(key).value = o[key];
     $("perMap").checked = o.perMap;
+    $("catchUp").checked = o.catchUp;
+    $("gentle").checked = o.gentle;
+    $("rusty").value = o.rusty;
+    for (const row of document.querySelectorAll("[data-catchup]")) row.hidden = !o.catchUp && !o.gentle;
     $("rate").value = o.rate;
     $("algo").value = o.algo;
     $("steps").value = o.steps.join(" "); // minutes, one step after the other: "1 10"
@@ -40,6 +45,9 @@ function initSettings(onChange, onCards) {
     SRS.setOpts({ perMap: event.target.checked });
     if (!event.target.checked) { SRS.single(); onCards(); }
   });
+  $("catchUp").addEventListener("change", (event) => { SRS.setOpts({ catchUp: event.target.checked }); show(); onChange(); });
+  $("gentle").addEventListener("change", (event) => { SRS.setOpts({ gentle: event.target.checked }); show(); });
+  $("rusty").addEventListener("change", () => { SRS.setOpts({ rusty: Math.min(95, Math.max(50, Math.round(+$("rusty").value) || 80)) }); show(); onChange(); });
   $("defaults").addEventListener("click", () => { SRS.resetOpts(SCHEDULE); show(); });
   show();
   return show;

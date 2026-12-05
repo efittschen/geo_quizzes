@@ -72,7 +72,9 @@ const SYNC = (() => {
 
   function card(mine, theirs) {
     if (!mine || !theirs) return mine || theirs;
-    const [answered, other] = when(mine.last) > when(theirs.last) ? [mine, theirs] : [theirs, mine];
+    let [answered, other] = when(mine.last) > when(theirs.last) ? [mine, theirs] : [theirs, mine];
+    // (re-learned on the other since the answer kept, srs.js relearned: its due and when come with it)
+    if (when(other.relearned) > Math.max(when(answered.last), when(answered.relearned))) answered = { ...answered, due: other.due, relearned: other.relearned };
     if (!other.map || !(when(other.played) > when(answered.played))) return answered;
     const { map, back, played, ...rest } = answered;
     return { ...rest, map: other.map, ...(other.back ? { back: other.back } : {}), played: other.played };

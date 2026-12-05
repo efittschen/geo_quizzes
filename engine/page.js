@@ -137,6 +137,14 @@ for (const [rel, file] of [['manifest', 'manifest.webmanifest'], ['apple-touch-i
       <div class="row"><button class="ghost" id="eBack" type="button">Back</button></div>
     </section>
 
+    <section id="warm" class="group warm" hidden>
+      <p class="warm-step" id="wStep"></p>
+      <h2 class="warm-title" id="wTitle"></h2>
+      <p class="muted" id="wSub"></p>
+      <div class="feedback" id="wInfo" role="status"></div>
+      <div class="row"><button class="primary" id="wGo" type="button">Practise these</button><button class="ghost" id="wStop" type="button">Stop</button></div>
+    </section>
+
     <div class="startbar" id="startbar">
       <div class="folders" id="folders" role="tablist" aria-label="Layers" hidden></div>
       <div class="ways" id="ways" role="group" aria-label="Ways to play"></div>
@@ -158,6 +166,7 @@ for (const [rel, file] of [['manifest', 'manifest.webmanifest'], ['apple-touch-i
       <g id="hl"><path id="askCtx" d=""/><path id="askUse" d=""/><path id="askLine" d=""/><path id="hoverUse" d=""/><path id="ansUse" d=""/></g>
       <g id="labels"></g>
     </svg>
+    <button class="explore-go" id="exploreBtn" type="button" title="Tap the places on the map to see what they are"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.5 12.5l4.5 4.5"/></svg>Explore</button>
   </main>
 `;
 

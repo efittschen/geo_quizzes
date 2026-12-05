@@ -6,6 +6,7 @@
 //   play       the question, the answer mode            the answer mode in use
 //   done       the results                              nobody
 //   explore    an area and what is asked of it; My stats   Explore, or My stats (the area under the tap, exact)
+//   warm       a group to re-learn, named on the map       the warm-up: what the area under the tap is (exact)
 // Learn is a sheet over all of them.
 //
 //   const app = createApp(deps)
@@ -19,13 +20,13 @@ export function createApp({ quiz, model, map, game, modes, formats, screens, sto
   let view = 'setup', review = null, hold = { def: null };
 
   // The kind on the map: the one played, picked on the setup screen, or explored (My stats: the one it shows).
-  const activeKind = () => (view === 'explore' ? model.kinds.byKey[stats.kind() || quiz.exploreKind] : view === 'setup' ? model.kinds.byKey[setup.kind()] : game.def.play.kind);
+  const activeKind = () => (view === 'warm' ? warming.P0.kind : view === 'explore' ? model.kinds.byKey[stats.kind() || quiz.exploreKind] : view === 'setup' ? model.kinds.byKey[setup.kind()] : game.def.play.kind);
   // the kind drawn as its layout, with the options' looks: its colours (not where they would give the answer away),
   // every label (lettersLabel, while playing)
   function layout() {
     const K = activeKind(), o = setup.options();
     words.bring(K.key).catch(() => {}); // (the layer open: its words, so that Start does not wait for them)
-    map.draw(view === 'play' || view === 'done' ? game.def.play.drawn : K, { hints: o.hints, letters: o.letters && view === 'play', asking: view === 'play' });
+    map.draw(view === 'play' || view === 'done' ? game.def.play.drawn : view === 'warm' ? warming.P0.drawn : K, { hints: o.hints, letters: o.letters && view === 'play', asking: view === 'play' });
   }
   setup.onMap = layout;
   setup.overview = round => explore.preview(round);
@@ -41,6 +42,7 @@ export function createApp({ quiz, model, map, game, modes, formats, screens, sto
     setup: { hover: (area, point) => { if (setup.previewed && explore.hover(area, point)) map.hover(null, null); else hover(area); }, tap: (area, point) => { if (setup.previewed) explore.tap(area, point); else if (area) setup.tap(area); } }, // (the round drawn as Explore's overview: its taps and hovers there)
     play: { hover, tap: (area, point, ok) => { if (game.mode && !game.rating) game.mode.tap(area, point, ok); } },
     done: { hover, tap() {} },
+    warm: { hover, exact: true, tap: area => { if (area) warmTap(area); } },
     explore: { hover: (area, point) => { if (!stats.kind() && explore.hover(area, point)) map.hover(null, null); else hover(area); }, exact: true, tap: (area, point) => { if (stats.kind()) { if (area) stats.tap(area); } else explore.tap(area, point); } },
   };
 
@@ -52,7 +54,7 @@ export function createApp({ quiz, model, map, game, modes, formats, screens, sto
     $('app').classList.toggle('nomap', playing && !!P && ['list', 'listback', 'type', 'typeback', 'pick', 'pickback', 'shape'].includes(P.way));
     $('app').classList.toggle('naming', id === 'play' && !!P && P.way === 'name'); // (Name it: on a phone the answer under the field)
     if (id !== 'play') formats.hide();
-    for (const x of ['setup', 'play', 'done', 'explore']) $(x).hidden = x !== id;
+    for (const x of ['setup', 'play', 'done', 'explore', 'warm']) $(x).hidden = x !== id;
     $('app').classList.toggle('playing', id !== 'setup');
     $('startbar').hidden = id !== 'setup';
     // the map picker: on the setup screen, and during a review (the map its cards are asked on)
@@ -82,6 +84,29 @@ export function createApp({ quiz, model, map, game, modes, formats, screens, sto
     b.hidden = !can; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', name); b.title = name;
   }
   $('minBtn').onclick = () => { const on = !small(); storage.keepSettings(s => { s.panelSmall = on; }); minPanel(); };
+
+  // Re-learning a group (review.js): its places lit and named on the map they are asked on, a tap on one saying what it
+  // is, as Explore does, until the group is practised (go) or the re-learning stopped (stop).
+  let warming = null;
+  function warm({ play: P0, ids, look, step, title, sub }, go, stop) {
+    if (game.mode) game.mode.close();
+    warming = { P0, ids };
+    $('wStep').textContent = step; $('wTitle').textContent = title; $('wSub').textContent = sub;
+    screens.ui.feedback($('wInfo'), '', '', []);
+    map.use(look.map); show('warm'); map.back(look.back || 'quiz'); map.clear();
+    const areas = ids.flatMap(id => P0.kind.areas[id]);
+    map.dim(areas);
+    for (const id of ids) map.label(P0.kind, id);
+    if (!map.plain()) map.frameAreas(areas);
+    const leave = then => () => { map.clearLabels(); warming = null; then(); };
+    $('wGo').onclick = leave(go); $('wStop').onclick = leave(stop);
+  }
+  function warmTap(area) {
+    const K = warming.P0.kind, id = K.primary(area), info = quiz.explore ? quiz.explore(area) : null;
+    map.highlight([area]);
+    if (info && info.title) screens.ui.feedback($('wInfo'), '', info.title, info.sub);
+    else if (id != null) screens.ui.feedback($('wInfo'), '', screens.question.told(warming.P0, id), []);
+  }
 
   // What a play waits for: the areas' own outlines where it takes them, its layer's words (and those of the layer it is
   // in another language of)
@@ -119,6 +144,8 @@ export function createApp({ quiz, model, map, game, modes, formats, screens, sto
   $('endBtn').onclick = () => { if (game.round.state.res.some(r => r !== undefined)) game.stop(); else if (!(review && review.away())) openSetup(); };
   $('menuBtn').onclick = openSetup;
   $('eBack').onclick = openSetup;
+  // Explore (the button at the map's top left on the setup screen): every place on the map, a tap on one saying what it is
+  $('exploreBtn').onclick = () => { words.bring(quiz.exploreKind).then(() => { enterExplore(); explore.open(setup.round()); }, () => {}); };
   function enterExplore() { if (game.mode) game.mode.close(); map.outlines().catch(() => {}); map.use(setup.look.map); map.clear(); show('explore'); }
   const openStats = key => words.bring(key).then(() => { enterExplore(); explore.hidePick(true); stats.open(key); }, () => {});
   stats.pick.onchange = () => openStats(stats.pick.value);
@@ -140,7 +167,7 @@ export function createApp({ quiz, model, map, game, modes, formats, screens, sto
 
   /* ---------- the review ---------- */
   storage.schedule().then(SRS => {
-    review = makeReview({ quiz, model, map, game, storage, screens, setup, play, root, srs: SRS, waitsFor });
+    review = makeReview({ quiz, model, map, game, storage, screens, setup, play, root, srs: SRS, waitsFor, warm, openSetup });
     game.review = review.hooks;
     // a map picked during a review: for the rest of it, from the question on screen; the setup's choice stays
     setup.onPick = look => {

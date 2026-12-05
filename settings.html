@@ -37,6 +37,13 @@
     </section>
 
     <section class="set-card">
+      <h3>Catch-up</h3>
+      <div class="set-row"><label for="catchUp">Re-learn rusty cards</label><span class="set-ctl"><input type="checkbox" id="catchUp" class="set-box"></span></div>
+      <div class="set-row"><label for="gentle">Gentle review</label><span class="set-ctl"><input type="checkbox" id="gentle" class="set-box"></span></div>
+      <div class="set-row" data-catchup><label for="rusty">Rusty below</label><span class="set-ctl"><input type="number" id="rusty" min="50" max="95" step="5" inputmode="numeric"> % <span class="set-note">chance of recall</span></span></div>
+    </section>
+
+    <section class="set-card">
       <div class="set-head"><h3>Schedule</h3><button type="button" class="linkbtn" id="defaults">Defaults</button></div>
       <div class="set-row"><label for="algo">Scheduler</label><span class="set-ctl"><select id="algo"><option value="fsrs">FSRS</option><option value="sm2">SM-2</option></select></span></div>
       <div class="set-row" data-algo="fsrs"><label for="retain">Target retention</label><span class="set-ctl"><input type="number" id="retain" min="70" max="97" step="1" inputmode="numeric"> %</span></div>
