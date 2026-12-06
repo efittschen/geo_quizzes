@@ -7,7 +7,7 @@ h2{font:700 1.6rem/1.1 var(--cond);margin:36px 0 12px}
 .site-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px max(16px,calc((100% - 1100px) / 2 + 16px));background:var(--panel);border-bottom:1px solid var(--line)}
 .site-header a{text-decoration:none}
 .brand{font:700 1.5rem/1 var(--cond);letter-spacing:-.01em;color:var(--ink)}
-.site-header nav a{color:var(--muted);font-weight:500}
+.site-header nav a{color:var(--muted);font-weight:500;white-space:nowrap}
 .site-header nav a:hover{color:var(--ink)}
 .site-header nav{display:flex;gap:18px}
 /* a page's name beside the site's, in the header (the review page), instead of a title of its own under it */
@@ -190,6 +190,7 @@ a.chip.relearn{text-decoration:none}
 .site-header.short-back :is(.back-long,.set-long){display:none} .site-header.short-back :is(.back-short,.set-short){display:inline}
 .site-header .set-short{width:18px;height:18px;vertical-align:-3px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round} /* (Settings as a gear) */
 .site-header.short-back nav{padding-left:12px}
+@media (max-width:420px){.site-header:not(.wide) .back-long{display:none} .site-header:not(.wide) .back-short{display:inline}} /* (Settings: on a phone the arrow alone) */
 .site-header.no-next .head-due .next{display:none}
 .site-header.wide .brand{white-space:nowrap}
 .site-header.tight{column-gap:8px}
