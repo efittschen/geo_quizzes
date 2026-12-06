@@ -136,7 +136,8 @@ export function createApp({ quiz, model, map, game, modes, formats, screens, sto
 
   /* ---------- buttons and keys ---------- */
   $('startBtn').onclick = () => { const def = setup.choice(); if (def) play(def); };
-  const again = retry => play({ ...hold.def, items: quiz.single ? quiz.single.draw() : hold.def.items, retry });
+  // (a group re-learned, review.js: Play again is all of it, after its Retry missed too, and no retry)
+  const again = retry => { const g = hold.def.group; play({ ...hold.def, items: quiz.single ? quiz.single.draw() : g || hold.def.items, retry: !g && retry }); };
   $('restartBtn').onclick = () => again(hold.def.retry);
   $('againBtn').onclick = () => again(hold.def.retry);
   $('retryBtn').onclick = () => play({ ...hold.def, items: game.round.result().missed, retry: true });

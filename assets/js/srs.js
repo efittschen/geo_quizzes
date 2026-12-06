@@ -32,8 +32,10 @@
 // One review asks at most 50 cards, and at 200 cards reviewed in a day the due ones wait for the next day; both
 // limits are settings. Putting new cards on the stack has no limit: players arrive knowing a lot already.
 // Catch-up: a card left a week or more past its due date (the setting "Rusty after", in days) is rusty, as after a
-// week or two without reviews. (Not FSRS's chance of recalling it: with its default parameters that falls too slowly
-// to say so, a card of 10 days still at 83% two weeks late.) Two settings use it. Re-learn rusty cards (on unless
+// week or two without reviews; and it stays rusty, once answered, where that answer was missed or unsure, until it is
+// re-learned or known on a later day (r). A card's first answer after it was re-learned counts as one given rusty, so
+// a re-learning that didn't take is offered again. (Not FSRS's chance of recalling it: with its default parameters that falls
+// too slowly to say so, a card of 10 days still at 83% two weeks late.) Two settings use it. Re-learn rusty cards (on unless
 // turned off): a quiz page offers them to re-learn, a group of its layer at a time (Re-learn: engine/app/review.js),
 // which counts as no review: the cards come up tomorrow instead (relearned). Gentle review (off unless turned on): a
 // review asks rusty cards more gently: the best remembered first, a miss again two questions later, twice the time
@@ -68,7 +70,8 @@
 //             m, b, p: how the last perfect round with it was played, which is how it is reviewed: the map
 //             ("quiz", "overlay", "street", "bare", "sat", or in a city quiz "quiz" for the dots and "free" for the map
 //             by distance), a city quiz's background if it wasn't the drawn map ("overlay", "street", "bare", "sat"),
-//             and when (ms) }
+//             and when (ms); w: when it was last re-learned, r: since when it has been rusty, answered so and not known
+//             (see Catch-up) }
 //   the settings  { easy, fast, limit }: seconds for "easy", for "known" and for the time limit;
 //                 { round, day }: the most cards one review asks, and the most reviewed in a day;
 //                 perMap: false where "Cards per map" is off (see above);
@@ -152,7 +155,8 @@ const SRS = (() => {
   // if it is the only one), known moves on to the next step, or after the last one into review with the card's
   // interval, and instantly goes into review at once.
   function grade(card, g, now) {
-    const o = opts(), fsrs = o.algo === "fsrs";
+    // (as rusty goes, a card's first answer after it was re-learned counts as given rusty: that review says whether it took)
+    const o = opts(), fsrs = o.algo === "fsrs", was = rusty(card, now, o) || (card.w != null && !(card.l > card.w));
     if (fsrs) { recollect(card); remember(card, g, now); }
     const intoReview = () => { delete card.s; if (fsrs) card.i = fsrsInterval(card.st, o); card.d = dayStart(now, card.i); };
     if (card.s) {
@@ -189,6 +193,9 @@ const SRS = (() => {
     }
     if (!fsrs) { delete card.st; delete card.df; } // SM-2 doesn't keep them up: FSRS would work them out anew
     card.l = now;
+    // (rusty, and not known: rusty still, until re-learned or known on a later day; a replay's Good the same day is not)
+    if (g <= UNSURE && was) card.r = card.r || now;
+    else if (g >= KNOWN && card.r && dayStart(now) > dayStart(card.r)) delete card.r;
     return card;
   }
 
@@ -385,15 +392,15 @@ const SRS = (() => {
     const c = { st: card.st, df: card.df, i: card.i, e: card.e, s: card.s }; recollect(c);
     return retrievability(Math.max(0, (now - card.l) / DAY), c.st);
   }
-  // Rusty: due the setting "Rusty after" days ago or more (a card still in its steps too). With their settings on, a
-  // page's rusty cards are re-learned a group at a time (its Re-learn), and a review asks them more gently
-  // (engine/app/review.js).
-  const rusty = (card, now, o = opts()) => !!card && !card.x && card.d != null && now - card.d >= o.rusty * DAY;
-  // Cards re-learned: those due before tomorrow come up tomorrow, their memory as it was, so the next review asks
-  // them after a night (and they are rusty no more); w: when.
+  // Rusty: due the setting "Rusty after" days ago or more (a card still in its steps too), or answered so and not
+  // known since (r, see grade). With their settings on, a page's rusty cards are re-learned a group at a time (its
+  // Re-learn), and a review asks them more gently (engine/app/review.js).
+  const rusty = (card, now, o = opts()) => !!card && !card.x && (!!card.r || (card.d != null && now - card.d >= o.rusty * DAY));
+  // Cards re-learned (a group's round all right at the first try): those due before tomorrow come up tomorrow,
+  // their memory as it was, so the next review asks them after a night (and they are rusty no more until then); w: when.
   function relearned(id, keys, now) {
     const d = deck(id), t = dayStart(now, 1);
-    for (const k of keys) { const c = d.c[k]; if (!c) continue; c.w = now; if (c.d < t) c.d = t; }
+    for (const k of keys) { const c = d.c[k]; if (!c) continue; c.w = now; delete c.r; if (c.d < t) c.d = t; }
     save(id, d);
   }
   // A page's cards that can be asked, each with its layer, map, item, when it is due and its interval (days): the

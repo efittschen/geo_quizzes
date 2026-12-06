@@ -183,7 +183,7 @@ function render(index, nameByCode) {
     const a = document.createElement("a"), u = new URL(d.quiz.url, location.href);
     u.searchParams.set("relearn", spec); u.searchParams.set("return", "review.html");
     a.href = u.href; a.className = "chip relearn"; a.textContent = n; a.setAttribute("aria-label", `Re-learn ${n}`);
-    a.title = "Cards a week or more past their due date, re-learned a group at a time (counts as no review)";
+    a.title = "Cards a week or more past their due date, or missed or unsure since then: re-learned a group at a time (counts as no review)";
     return [a];
   };
   // A card's name opens the card (card-view.js), where it is from said above it.

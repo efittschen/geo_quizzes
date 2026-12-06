@@ -29,15 +29,17 @@
 // Ordinary rounds count too, quietly, for cards on the stack: a wrong try is "not known", a first-try answer within the
 // known time "known", a card of Cards as it is rated; a perfect round puts its questions on the stack.
 // Catch-up (srs.js): cards left the setting "Rusty after" days past their due date are rusty, as after a week or two
-// away. With "Re-learn rusty cards" on, Re-learn beside Due and All re-learns them, a group of their layer at a time
-// (Nigeria's states: North West, then North East…; Brazil's codes: 1x, 2x…): the group's places named on the map, a
-// tap on one saying what it is (the App's warm), then a round of the whole group, an ordinary round that counts for
-// nothing, its results offering the next group. A group played through puts its cards off until tomorrow
-// (SRS.relearned), so the next review asks them after a night. The review page's Re-learn on a quiz's, a layer's or a
-// group's line opens the page as ?relearn=<layer>#<group> (either may be left out) and is gone back to once the
-// re-learning ends (?return). With "Gentle review" on, a review with rusty cards asks
-// them gently: a layer at a time, the best remembered first, a miss again two questions later, with twice the time
-// limit.
+// away, and stay so where answered then and not known, until re-learned. With "Re-learn rusty cards" on, Re-learn
+// beside Due and All re-learns them, a group of their layer at a time (Nigeria's states: North West, then North East…;
+// Brazil's codes: 1x, 2x…): the group's places named on the map, a tap on one saying what it is (the App's warm), then
+// a round of the whole group, an ordinary round that counts for nothing, its results offering the next group (and
+// Again, Retry missed). As in learning, a group is re-learned once a round of all of it is answered right, each at the
+// first try: its cards put off until tomorrow (SRS.relearned), so the next review asks them after a night and says
+// whether it took; until then they stay rusty (Retry missed is practice). The
+// review page's Re-learn on a quiz's, a layer's or a group's line opens the page as ?relearn=<layer>#<group> (either
+// may be left out) and is gone back to once the re-learning ends (?return). With "Gentle review" on, a review with
+// rusty cards asks them gently: a layer at a time, the best remembered first, a miss again two questions later, with
+// twice the time limit.
 //
 //   const review = makeReview(deps)   (deps.play(def): a round started as the App starts one)
 //   review.hooks          what the Game asks of it (game.review): grade, asked, missed, answered, after, finished
@@ -72,7 +74,7 @@ export function makeReview({ quiz, model, map, game, storage, screens, setup, pl
     due.textContent = `Due ${s.due}`; all.textContent = `All ${s.total}`;
     due.title = !s.total ? '' : !s.due ? `Next ${SRS.until(s.next, now)}` : limit ? 'Daily limit' : '';
     const n = SRS.opts().catchUp ? SRS.all(deck).filter(c => SRS.rusty(deck.c[c], now)).length : 0;
-    again.hidden = !n; again.textContent = `Re-learn ${n}`; again.title = `${plural(n, ['card', 'cards'])} you haven't seen in a while, a group at a time (counts as no review)`;
+    again.hidden = !n; again.textContent = `Re-learn ${n}`; again.title = `${plural(n, ['card', 'cards'])} a week or more overdue, or missed or unsure since: re-learned a group at a time (counts as no review)`;
   }
   due.onclick = () => open('due');
   all.onclick = () => open('all');
@@ -458,26 +460,27 @@ export function makeReview({ quiz, model, map, game, storage, screens, setup, pl
     const u = R.units[R.i], P0 = model.kinds.playOf(u.play), look = { map: u.way.map, back: u.way.back };
     const go = () => warm({ play: P0, ids: u.ids, look, step: `Re-learn · ${R.i + 1} of ${R.units.length}`, title: u.title,
       sub: `${plural(u.ids.length, ['place', 'places'])}, named on the map: tap one to see what it is, then practise them. This counts as no review.` },
-    () => play({ play: P0, items: u.ids, relearn: true, look }), stop);
+    () => play({ play: P0, items: u.ids, group: u.ids, relearn: true, look }), stop);
     const wait = waitsFor(P0);
     if (wait.length) Promise.all(wait).then(go, () => {}); else go();
   }
-  // its round over: played through, its cards come up tomorrow; the results offer the next group (or the end)
+  // its round over (or its Retry missed): the whole group right at the first try, its cards come up tomorrow; anything
+  // less, they all stay rusty (Again for another go). The results offer the next group (or the end).
   function relearnt(result) {
-    const u = R.units[R.i];
-    if (!result.ended && !u.played) { SRS.relearned(page, u.keys, Date.now()); u.played = true; R.done++; syncButtons(); }
+    const u = R.units[R.i], ok = new Set(result.queue.filter((id, i) => result.res[i] === 0)), all = u.ids.every(id => ok.has(id));
+    if (all && !u.played) { SRS.relearned(page, u.keys, Date.now()); u.played = true; R.done++; syncButtons(); }
     const last = R.i + 1 >= R.units.length;
     next.hidden = false;
     next.textContent = last ? 'Done' : `Next: ${R.units[R.i + 1].title}`;
     next.onclick = () => { next.hidden = true; if (last) stop(); else { R.i++; step(); } };
-    $('rLine').textContent += ` · re-learn ${R.i + 1} of ${R.units.length}`;
+    $('rLine').textContent += ` · re-learn ${R.i + 1} of ${R.units.length}` + (u.played ? '' : ': all right at once to re-learn it');
   }
   function stop() {
     const n = R ? R.done : 0;
     R = null; next.hidden = true;
     if (relearnBack) { location.href = relearnBack; return; } // (opened from the review page: back there)
     openSetup(); syncButtons();
-    if (n) screens.ui.toast(`Re-learned ${plural(n, ['group', 'groups'])}: their cards come up for review tomorrow`);
+    if (n) screens.ui.toast(`Re-learned ${plural(n, ['group', 'groups'])}: they come up for review tomorrow`);
   }
 
   function finished(result) {
