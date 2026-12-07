@@ -321,9 +321,9 @@ a.chip.relearn{text-decoration:none}
 .tabs button:hover{color:var(--ink)}
 .tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
 /* chart colors: the series, right and wrong (wrong also a cross, right a dot), each checked against its card's color */
-.stats-page,.stat-card,.chart-tip{--chart:#2E6DA4;--c-ok:#1E8757;--c-bad:#D2433B}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) :is(.stats-page,.stat-card,.chart-tip){--chart:#4B8AD6;--c-ok:#22A06B;--c-bad:#E5604E}}
-:root[data-theme="dark"] :is(.stats-page,.stat-card,.chart-tip){--chart:#4B8AD6;--c-ok:#22A06B;--c-bad:#E5604E}
+.stats-page,.stack-stats,.stat-card,.chart-tip{--chart:#2E6DA4;--c-ok:#1E8757;--c-bad:#D2433B}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) :is(.stats-page,.stack-stats,.stat-card,.chart-tip){--chart:#4B8AD6;--c-ok:#22A06B;--c-bad:#E5604E}}
+:root[data-theme="dark"] :is(.stats-page,.stack-stats,.stat-card,.chart-tip){--chart:#4B8AD6;--c-ok:#22A06B;--c-bad:#E5604E}
 .stats-page > section.first h2{display:none}
 .stats-page > section.first{margin-top:24px}
 .strip{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
@@ -360,6 +360,33 @@ a.chip.relearn{text-decoration:none}
 .chart-key i{width:10px;height:10px;border-radius:50%;background:var(--c-ok)}
 .chart-key i.k-bad{border-radius:0;background:linear-gradient(45deg,transparent 42%,var(--c-bad) 42% 58%,transparent 58%),linear-gradient(-45deg,transparent 42%,var(--c-bad) 42% 58%,transparent 58%)}
 .chart-key i.k-re{background:none;border:1.5px solid var(--c-ok);width:8px;height:8px}
+/* the heatmap: a day's level, from none (the grid's line) to the most (green), the card's colour mixed in between */
+.heat .h0,.heat-key .h0{fill:var(--line);opacity:.55}
+.heat .h1,.heat-key .h1{fill:color-mix(in srgb,var(--c-ok) 30%,var(--card))}
+.heat .h2,.heat-key .h2{fill:color-mix(in srgb,var(--c-ok) 55%,var(--card))}
+.heat .h3,.heat-key .h3{fill:color-mix(in srgb,var(--c-ok) 78%,var(--card))}
+.heat .h4,.heat-key .h4{fill:var(--c-ok)}
+.heat rect.today{stroke:var(--ink);stroke-width:1.5}
+.heat-key{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin:6px 2px 0;font-size:.8rem;color:var(--muted)}
+.chart-box:has(> .heat){padding:8px 8px 6px}
+/* the Stack's summary of Stats (stats.js): the same, smaller */
+.stack-stats{margin:18px 0 20px}
+.stack-stats > section + section,.stack-stats > .charts{margin-top:12px}
+.stack-stats h2{margin:0 0 6px;font-size:1.1rem}
+.stack-stats .strip .tiles{padding:8px 12px}
+.stack-stats .strip .tile b{font-size:1.15rem}
+.stack-stats .chart-head{margin:0 0 6px;font-size:.88rem}
+.stack-stats .chart-head b{font-size:1.1rem}
+.stack-stats .all-stats{display:block;margin-top:8px;text-align:right;font-size:.88rem;color:var(--muted);text-decoration:none}
+.stack-stats .all-stats:hover{color:var(--ink)}
+@media (max-width:760px){
+  .stack-stats .strip,.stack-stats .charts{grid-template-columns:1fr 1fr;gap:8px}
+  .stack-stats .strip .tiles{padding:8px 10px;gap:0 6px}
+  .stack-stats .strip h3{font-size:.7rem}
+  .stack-stats .strip .tile b{font-size:1rem}
+  .stack-stats .strip .tile span{font-size:.72rem}
+  .stack-stats .chart-head .more{display:none}
+}
 .chart-tip{position:fixed;z-index:100;display:flex;flex-direction:column;padding:6px 10px;border-radius:8px;background:var(--panel);color:var(--ink);border:1.5px solid var(--ink);font-size:.85rem;white-space:nowrap;box-shadow:var(--shadow);pointer-events:none}
 .chart-tip span{color:var(--muted)}
 .empty.small{padding:16px 20px}

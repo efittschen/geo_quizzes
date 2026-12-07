@@ -6,7 +6,8 @@ const $ = (id) => document.getElementById(id);
 
 // The settings (see srs.js): the three times of the clock and "Rating" (by the clock, or by hand: Pick in 4 s, Pick
 // and wait, Pick when slow, Pick at the end), the two limits, "Cards per map", Catch-up ("Re-learn rusty cards" and
-// "Gentle review", each on or off, and how many days past its due date a card is rusty), and the schedule: which
+// "Gentle review", each on or off, and how many days past its due date a card is rusty), "Stack page" (a summary of the
+// review page's Stats, and its heatmap, on its Stack: each on or off), and the schedule: which
 // scheduler (FSRS or SM-2), and its options, with the names they have in Anki; only those of the chosen scheduler show.
 // onChange: the limits change the buttons; onCards: "Cards per map" turned off has made a question's cards one.
 function initSettings(onChange, onCards) {
@@ -19,6 +20,8 @@ function initSettings(onChange, onCards) {
     $("catchUp").checked = o.catchUp;
     $("gentle").checked = o.gentle;
     $("rusty").value = o.rusty;
+    $("stackStats").checked = o.stackStats;
+    $("stackHeat").checked = o.stackHeat;
     for (const row of document.querySelectorAll("[data-catchup]")) row.hidden = !o.catchUp && !o.gentle;
     $("rate").value = o.rate;
     $("algo").value = o.algo;
@@ -48,6 +51,7 @@ function initSettings(onChange, onCards) {
   $("catchUp").addEventListener("change", (event) => { SRS.setOpts({ catchUp: event.target.checked }); show(); onChange(); });
   $("gentle").addEventListener("change", (event) => { SRS.setOpts({ gentle: event.target.checked }); show(); });
   $("rusty").addEventListener("change", () => { SRS.setOpts({ rusty: Math.min(365, Math.max(1, Math.round(+$("rusty").value) || 7)) }); show(); onChange(); });
+  for (const key of ["stackStats", "stackHeat"]) $(key).addEventListener("change", (event) => SRS.setOpts({ [key]: event.target.checked }));
   $("defaults").addEventListener("click", () => { SRS.resetOpts(SCHEDULE); show(); });
   show();
   return show;

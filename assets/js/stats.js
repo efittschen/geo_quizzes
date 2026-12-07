@@ -6,6 +6,8 @@
 //   Retention          in reviews, the share of cards out of their learning steps that were known (unsure counts as
 //                      known, as in Anki), over 30 days and week by week from the first week with reviews, against
 //                      the target retention (srs.js)
+//   Heatmap            reviews day by day over the last year (as many weeks as fit), darker the more there were, as
+//                      in Anki; with their number, the daily average, the share of days with reviews and the streak
 //   Weak spots         the questions of the last 30 days with the lowest share right at once (Accuracy) or the
 //                      slowest answers (Speed), asked 3 times or more, by quiz and layer: Practice plays a quiz's,
 //                      and on top, all of them, quiz after quiz (SRS.startPractice)
@@ -20,6 +22,8 @@
 // Practice opens the quiz with a round of exactly those questions (…?practice=<layer>&items=…, see engine/model/custom.js), in
 // the way they were answered most and on the map they were answered on most.
 // The tab is its own address (review.html#stats). Everything is worked out anew each time the tab is shown.
+// On the Stack, where the settings ask for them (stackStats, stackHeat): Today, This week, the forecast and retention,
+// smaller, and the heatmap, above the list.
 
 function initStats(index, nameByCode) {
   const DAY = 864e5, NS = "http://www.w3.org/2000/svg";
@@ -97,6 +101,7 @@ function initStats(index, nameByCode) {
     const was = shown;
     shown = tab;
     if (tab === "stats") draw();
+    if (tab === "review") drawStack();
     if (was !== tab) document.dispatchEvent(new CustomEvent("review:tab", { detail: tab }));
   }
   for (const b of tabs.querySelectorAll("button")) b.onclick = () => pick(b.dataset.tab);
@@ -130,9 +135,10 @@ function initStats(index, nameByCode) {
     if (out[out.length - 1] < max) out.push(out[out.length - 1] + step);
     return out;
   }
-  // A chart's frame: an SVG as wide as its box, y from 0 at the bottom; returns it and the plot's sizes.
+  // A chart's frame: an SVG as wide as its box, y from 0 at the bottom; returns it and the plot's sizes. (A lower one,
+  // the Stack's, may be narrower: two side by side on a phone.)
   function frame(box, height, left = 34, top = 12) {
-    const W = Math.max(280, box.clientWidth || 600), H = height, M = { l: left, r: 10, t: top, b: 22 };
+    const W = Math.max(height < 150 ? 140 : 280, box.clientWidth || 600), H = height, M = { l: left, r: 10, t: top, b: 22 };
     const svg = svgEl("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img" });
     return { svg, W, H, M, w: W - M.l - M.r, h: H - M.t - M.b };
   }
@@ -153,9 +159,9 @@ function initStats(index, nameByCode) {
   // The cards due on each of the next 30 days (the first: today's and those overdue). Today's column, where it is more
   // than twice the highest of the others, is cut at the top of their scale, with its number over it, so that the
   // other days still show.
-  function forecastChart(box, counts, now) {
+  function forecastChart(box, counts, now, height = 162) {
     const rest = Math.max(...counts.slice(1)), cut = rest > 0 && counts[0] > 2 * rest;
-    const f = frame(box, 162, 34, cut ? 24 : 12), t = ticks(cut ? rest : Math.max(...counts), 3), top = t[t.length - 1];
+    const f = frame(box, height, 34, cut ? 24 : 12), t = ticks(cut ? rest : Math.max(...counts), 3), top = t[t.length - 1];
     const slot = f.w / counts.length, bw = Math.min(18, slot - 2), y = (v) => f.M.t + f.h - (Math.min(v, top) / top) * f.h;
     yAxis(f, t, y, (v) => v.toLocaleString("en-US"));
     counts.forEach((n, i) => {
@@ -173,14 +179,14 @@ function initStats(index, nameByCode) {
       }
       f.svg.append(hit);
     });
-    for (const i of [0, 7, 14, 21, 28]) if (i < counts.length) xLabel(f, f.M.l + i * slot + slot / 2, i ? dateShort(SRS.dayStart(now, i)) : "Today");
+    for (const i of f.w < 240 ? [0, 14, 28] : [0, 7, 14, 21, 28]) if (i < counts.length) xLabel(f, f.M.l + i * slot + slot / 2, i ? dateShort(SRS.dayStart(now, i)) : "Today");
     return f.svg;
   }
   // Retention week by week (dots on a line, weeks with enough reviews, each with its share where there is room), and
   // the target as a line of its own. The scale from 80% (lower where a week or the target is near it) to 100%.
-  function retentionChart(box, weeks, target) {
+  function retentionChart(box, weeks, target, height = 162) {
     const low = Math.min(target, ...weeks.filter((w) => w.n >= 5).map((w) => w.r * 100)), lo = Math.max(0, Math.min(80, Math.floor((low - 5) / 10) * 10));
-    const f = frame(box, 162), y = (v) => f.M.t + f.h - ((v - lo) / (100 - lo)) * f.h; // (as high as the forecast beside it)
+    const f = frame(box, height), y = (v) => f.M.t + f.h - ((v - lo) / (100 - lo)) * f.h; // (as high as the forecast beside it)
     const step = f.w / Math.max(1, weeks.length - 1), x = (i) => f.M.l + i * step;
     yAxis(f, ticks(100 - lo, 2).map((v) => v + lo).filter((v) => v <= 100), y, (v) => `${v}%`);
     f.svg.append(svgEl("line", { class: "target", x1: f.M.l, x2: f.W - f.M.r, y1: y(target), y2: y(target) }));
@@ -193,7 +199,7 @@ function initStats(index, nameByCode) {
       f.svg.append(dot);
       if (step >= 36) { const v = svgEl("text", { class: "tick", x: px, y: py - 9, "text-anchor": "middle" }); v.textContent = pct(w.r); f.svg.append(v); }
     }
-    const every = weeks.length <= 6 ? 1 : 4, end = weeks.length - 1;
+    const every = f.w < 240 ? weeks.length : weeks.length <= 6 ? 1 : 4, end = weeks.length - 1; // (narrow: the first and last)
     weeks.forEach((w, i) => { if (i % every === 0 || i === end) xLabel(f, x(i), dateShort(w.from), i === 0 ? "start" : i === end ? "end" : "middle"); });
     return f.svg;
   }
@@ -233,6 +239,32 @@ function initStats(index, nameByCode) {
     xLabel(f, f.M.l, dateShort(t0), "start"); xLabel(f, f.W - f.M.r, "Now", "end");
     return f.svg;
   }
+  // Reviews day by day (perDay: a day's start, its reviews): a column a week from Monday, today's the last, as many weeks
+  // as fit up to a year; a day darker the more reviews, its level by its share of a busy day (the 90th percentile of
+  // days with reviews), so that one long day doesn't pale the rest.
+  function heatChart(box, perDay, now) {
+    const W = Math.max(280, box.clientWidth || 600), L = 30, T = 16, GAP = 3, room = W - L - 8;
+    const pitch = Math.max(12, Math.min(24, room / 53)), weeks = Math.min(53, Math.floor(room / pitch)), cell = pitch - GAP, H = T + 7 * pitch;
+    const svg = svgEl("svg", { class: "chart heat", viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img" });
+    const busy = [...perDay.values()].sort((a, b) => a - b), top = busy[Math.min(busy.length - 1, Math.floor(busy.length * 0.9))] || 1;
+    const back = (new Date(SRS.dayStart(now)).getDay() + 6) % 7 + 7 * (weeks - 1); // (days from the first Monday to today)
+    let month = null, labelled = -9;
+    for (let w = 0; w < weeks; w++) {
+      const monday = SRS.dayStart(now, w * 7 - back), m = new Date(monday).getMonth();
+      if (m !== month && w - labelled >= 3 && (w > 0 || new Date(monday).getDate() <= 7)) { const t = svgEl("text", { class: "tick", x: L + w * pitch, y: 11 }); t.textContent = new Date(monday).toLocaleDateString("en-GB", { month: "short" }); svg.append(t); labelled = w; }
+      month = m;
+      for (let d = 0; d < 7; d++) {
+        const i = w * 7 + d - back;
+        if (i > 0) break; // (the days to come)
+        const day = SRS.dayStart(now, i), n = perDay.get(day) || 0, level = n ? Math.min(4, Math.ceil((4 * n) / top)) : 0;
+        const r = svgEl("rect", { class: `h${level}${i === 0 ? " today" : ""}`, x: L + w * pitch, y: T + d * pitch, width: cell, height: cell, rx: 2 });
+        tipOn(r, [new Date(day).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }), `${n.toLocaleString("en-US")} ${n === 1 ? "review" : "reviews"}`]);
+        svg.append(r);
+      }
+    }
+    for (const [d, label] of [[0, "Mon"], [2, "Wed"], [4, "Fri"]]) { const t = svgEl("text", { class: "tick", x: L - 6, y: T + d * pitch + cell - 2, "text-anchor": "end" }); t.textContent = label; svg.append(t); }
+    return svg;
+  }
   const ivText = (min) => (min < 60 ? `${min} min` : min < 1440 ? `${Math.round(min / 60)} h` : span(min / 1440));
 
   /* ---------- the tab ---------- */
@@ -244,8 +276,31 @@ function initStats(index, nameByCode) {
     DATA = { answers, decks, now };
     const charts = el("div", "charts");
     charts.append(forecastSection(decks, now), retentionSection(answers, now));
-    root.replaceChildren(stripSection(answers, now), charts, weakSection(answers, now), mixSection(answers), quizSection(answers, decks, now));
+    root.replaceChildren(stripSection(answers, now), charts, heatSection(answers, now), weakSection(answers, now), mixSection(answers), quizSection(answers, decks, now));
     for (const [box, make] of later) box.replaceChildren(make()); // (charts once their boxes have a width)
+    later = [];
+  }
+  // The Stack's (#stack-stats), as the settings ask: Today and This week, the forecast and retention, lower; the heatmap.
+  const stackBox = $("stack-stats");
+  async function drawStack() {
+    const o = SRS.opts();
+    if (!stackBox) return;
+    if (!o.stackStats && !o.stackHeat) { stackBox.hidden = true; stackBox.replaceChildren(); return; }
+    const now = Date.now(), { answers, names } = typeof ANSWERS === "object" ? await ANSWERS.all() : { answers: [], names: new Map() };
+    NAMES = names;
+    const kids = [];
+    if (o.stackStats) {
+      const decks = SRS.decks().filter((d) => byId.has(d.id)), charts = el("div", "charts");
+      charts.append(forecastSection(decks, now, 120), retentionSection(answers, now, 120));
+      kids.push(stripSection(answers, now), charts);
+    }
+    if (o.stackHeat) kids.push(heatSection(answers, now));
+    const more = el("a", "all-stats", "All stats →");
+    more.href = "#stats";
+    kids.push(more);
+    stackBox.replaceChildren(...kids);
+    stackBox.hidden = false;
+    for (const [box, make] of later) box.replaceChildren(make());
     later = [];
   }
   let later = [];
@@ -276,17 +331,17 @@ function initStats(index, nameByCode) {
     return s;
   }
 
-  function forecastSection(decks, now) {
+  function forecastSection(decks, now, height) {
     const counts = Array.from({ length: 30 }, () => 0);
     for (const d of decks) for (const k of SRS.all(d)) { const i = Math.max(0, SRS.days(now, d.c[k].d)); if (d.c[k].d <= now) counts[0]++; else if (i < 30) counts[i]++; }
     const total = counts.reduce((a, b) => a + b, 0);
     if (!decks.length) return section("Forecast", empty("No cards yet"));
     const head = el("p", "chart-head");
     head.append(el("b", "", total.toLocaleString("en-US")), " cards · 30 days");
-    return section("Forecast", head, chartBox((box) => forecastChart(box, counts, now)));
+    return section("Forecast", head, chartBox((box) => forecastChart(box, counts, now, height)));
   }
 
-  function retentionSection(answers, now) {
+  function retentionSection(answers, now, height) {
     const target = SRS.opts().retain, reviews = answers.filter((a) => a.review && !a.replay && !a.learning && a.g != null);
     const month = reviews.filter((a) => a.at >= now - 30 * DAY);
     if (!month.length) return section("Retention", empty("No reviews yet"));
@@ -295,8 +350,23 @@ function initStats(index, nameByCode) {
     const all = Array.from({ length: 12 }, (_, i) => { const from = start + i * 7 * DAY, list = reviews.filter((a) => a.at >= from && a.at < from + 7 * DAY); return { from, n: list.length, r: list.length ? share(list) : 0 }; });
     const weeks = all.slice(Math.max(0, all.findIndex((w) => w.n))); // (from the first week with reviews)
     const head = el("p", "chart-head");
-    head.append(el("b", "", pct(share(month))), ` · target ${target}% · ${month.length} reviews · 30 days`);
-    return section("Retention", head, chartBox((box) => retentionChart(box, weeks, target)));
+    head.append(el("b", "", pct(share(month))), ` · target ${target}%`, el("span", "more", ` · ${month.length} reviews · 30 days`));
+    return section("Retention", head, chartBox((box) => retentionChart(box, weeks, target, height)));
+  }
+
+  // Reviews (not replays) day by day over the last year.
+  function heatSection(answers, now) {
+    const perDay = new Map(), year = SRS.dayStart(now, -364);
+    for (const a of answers) if (a.review && !a.replay && a.at >= year) { const d = SRS.dayStart(a.at); perDay.set(d, (perDay.get(d) || 0) + 1); }
+    if (!perDay.size) return section("Heatmap", empty("No reviews yet"));
+    // (the average and the share of days: from the first day with reviews)
+    const span = SRS.days(Math.min(...perDay.keys()), now) + 1, total = [...perDay.values()].reduce((a, b) => a + b, 0);
+    let streak = 0;
+    for (let i = perDay.has(SRS.dayStart(now)) ? 0 : -1; perDay.has(SRS.dayStart(now, i)); i--) streak++;
+    const head = el("p", "chart-head"), key = el("div", "heat-key");
+    head.append(el("b", "", total.toLocaleString("en-US")), ` reviews · ${Math.round(total / span).toLocaleString("en-US")} a day · ${pct(perDay.size / span)} of days · streak ${streak} ${streak === 1 ? "day" : "days"}`);
+    key.innerHTML = 'Less<svg viewBox="0 0 66 10" width="66" height="10" aria-hidden="true">' + [0, 1, 2, 3, 4].map((l) => `<rect class="h${l}" x="${l * 14}" y="0" width="10" height="10" rx="2"/>`).join("") + "</svg>More";
+    return section("Heatmap", head, chartBox((box) => heatChart(box, perDay, now)), key);
   }
 
   // Questions of the last 30 days asked 3 times or more (first answers): the lowest share right, or the slowest.
@@ -498,9 +568,10 @@ function initStats(index, nameByCode) {
   }
 
   // Shown anew when looked at again, and when the log took answers from elsewhere.
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && shown === "stats" && !card.open) draw(); });
-  if (typeof ANSWERS === "object") ANSWERS.listen((why) => { if (why === "taken" && shown === "stats" && !card.open) draw(); });
+  const redraw = () => { if (card.open) return; if (shown === "stats") draw(); else if (shown === "review") drawStack(); };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) redraw(); });
+  if (typeof ANSWERS === "object") ANSWERS.listen((why) => { if (why === "taken") redraw(); });
   let width = window.innerWidth;
-  window.addEventListener("resize", () => { if (Math.abs(window.innerWidth - width) > 40 && shown === "stats" && !card.open) { width = window.innerWidth; draw(); } });
+  window.addEventListener("resize", () => { if (Math.abs(window.innerWidth - width) > 40) { width = window.innerWidth; redraw(); } });
   pick(tabOf(location.hash));
 }

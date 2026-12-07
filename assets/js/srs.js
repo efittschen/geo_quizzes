@@ -76,7 +76,8 @@
 //                 { round, day }: the most cards one review asks, and the most reviewed in a day;
 //                 perMap: false where "Cards per map" is off (see above);
 //                 catchUp: false where "Re-learn rusty cards" is off, gentle: true where "Gentle review" is on; rusty:
-//                 "Rusty after", in days past its due date (see above);
+//                 "Rusty after", in days past its due date (see above); stackStats, stackHeat: true where the review
+//                 page's Stack shows a summary of its Stats, and the heatmap (assets/js/stats.js);
 //                 rate: how a review's answers are rated, "clock", "quick", "wait", "slow" or "end" (see above);
 //                 the schedule, named as in Anki's options: { algo: "fsrs" or "sm2", retain: FSRS's target
 //                 retention in %, steps: a new card's learning steps in minutes,
@@ -96,7 +97,7 @@ const SRS = (() => {
   const DAY = 864e5, MINUTE = 6e4;
   const ROLLOVER = 4; // a day starts at 4 am, as in Anki
   const MIN_EASE = 1.3, EASY_BONUS = 1.3, EASY_DAYS = 4; // SM-2, as in Anki: the least ease, and what easy adds
-  const OPTS = { easy: 2, fast: 6, limit: 15, round: 50, day: 200, perMap: true, rate: "clock", algo: "fsrs", retain: 90, steps: [1, 10], restep: 10, keep: 50, first: 1, ease: 250, hard: 120, max: 36500, catchUp: true, gentle: false, rusty: 7 };
+  const OPTS = { easy: 2, fast: 6, limit: 15, round: 50, day: 200, perMap: true, rate: "clock", algo: "fsrs", retain: 90, steps: [1, 10], restep: 10, keep: 50, first: 1, ease: 250, hard: 120, max: 36500, catchUp: true, gentle: false, rusty: 7, stackStats: false, stackHeat: false };
 
 
   // Start (4 am) of the day ts falls in, or of the day n days later: by the calendar, so clock changes don't shift it.
@@ -646,7 +647,8 @@ const SRS = (() => {
   const RATINGS = ["clock", "quick", "wait", "slow", "end"]; // the setting "Rating" (see the top)
   // The settings' names in store.js.
   const KEPT_AS = [["easy", "easy"], ["fast", "known"], ["limit", "limit"], ["round", "perReview"], ["day", "perDay"], ["perMap", "perMap"], ["rate", "rating"], ["algo", "scheduler"], ["retain", "retention"],
-    ["steps", "steps"], ["restep", "missStep"], ["keep", "kept"], ["first", "firstInterval"], ["ease", "ease"], ["hard", "unsure"], ["max", "longest"], ["catchUp", "catchUp"], ["gentle", "gentle"], ["rusty", "rustyAfter"]];
+    ["steps", "steps"], ["restep", "missStep"], ["keep", "kept"], ["first", "firstInterval"], ["ease", "ease"], ["hard", "unsure"], ["max", "longest"], ["catchUp", "catchUp"], ["gentle", "gentle"], ["rusty", "rustyAfter"],
+    ["stackStats", "stackStats"], ["stackHeat", "stackHeat"]];
   function opts() {
     const kept = STORE.settings(), o = { ...OPTS };
     for (const [here, there] of KEPT_AS) if (kept[there] != null) o[here] = kept[there];
@@ -658,6 +660,7 @@ const SRS = (() => {
     if (typeof o.perMap !== "boolean") o.perMap = OPTS.perMap;
     if (typeof o.catchUp !== "boolean") o.catchUp = OPTS.catchUp;
     if (typeof o.gentle !== "boolean") o.gentle = OPTS.gentle;
+    for (const key of ["stackStats", "stackHeat"]) if (typeof o[key] !== "boolean") o[key] = OPTS[key];
     if (!RATINGS.includes(o.rate)) o.rate = OPTS.rate;
     if (!Array.isArray(o.steps) || !o.steps.every(m => m > 0)) o.steps = OPTS.steps;
     sane("retain", 70, 97); sane("restep", 0); sane("keep", 0, 100); sane("first", 1); sane("ease", MIN_EASE * 100); sane("hard", 50); sane("max", 1); sane("rusty", 1, 365);
