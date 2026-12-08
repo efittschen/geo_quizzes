@@ -8,6 +8,7 @@
 //                      the target retention (srs.js)
 //   Heatmap            reviews day by day over the last year (as many weeks as fit), darker the more there were, as
 //                      in Anki; with their number, the daily average, the share of days with reviews and the streak
+//                      (with "Daily goal" on: of days it was reached, each of them marked with a dot)
 //   Weak spots         the questions of the last 30 days with the lowest share right at once (Accuracy) or the
 //                      slowest answers (Speed), asked 3 times or more, by quiz and layer: Practice plays a quiz's,
 //                      and on top, all of them, quiz after quiz (SRS.startPractice)
@@ -23,7 +24,7 @@
 // the way they were answered most and on the map they were answered on most.
 // The tab is its own address (review.html#stats). Everything is worked out anew each time the tab is shown.
 // On the Stack, where the settings ask for them (stackStats, stackHeat): Today, This week, the forecast and retention,
-// smaller, and the heatmap, above the list.
+// smaller, and the heatmap, above the list. With "Daily goal" on, the day's cards against it and the streak top both tabs.
 
 function initStats(index, nameByCode) {
   const DAY = 864e5, NS = "http://www.w3.org/2000/svg";
@@ -241,8 +242,8 @@ function initStats(index, nameByCode) {
   }
   // Reviews day by day (perDay: a day's start, its reviews): a column a week from Monday, today's the last, as many weeks
   // as fit up to a year; a day darker the more reviews, its level by its share of a busy day (the 90th percentile of
-  // days with reviews), so that one long day doesn't pale the rest.
-  function heatChart(box, perDay, now) {
+  // days with reviews), so that one long day doesn't pale the rest. A day with goal reviews or more (the daily goal): a dot.
+  function heatChart(box, perDay, now, goal = 0) {
     const W = Math.max(280, box.clientWidth || 600), L = 30, T = 16, GAP = 3, room = W - L - 8;
     const pitch = Math.max(12, Math.min(24, room / 53)), weeks = Math.min(53, Math.floor(room / pitch)), cell = pitch - GAP, H = T + 7 * pitch;
     const svg = svgEl("svg", { class: "chart heat", viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img" });
@@ -257,9 +258,10 @@ function initStats(index, nameByCode) {
         const i = w * 7 + d - back;
         if (i > 0) break; // (the days to come)
         const day = SRS.dayStart(now, i), n = perDay.get(day) || 0, level = n ? Math.min(4, Math.ceil((4 * n) / top)) : 0;
-        const r = svgEl("rect", { class: `h${level}${i === 0 ? " today" : ""}`, x: L + w * pitch, y: T + d * pitch, width: cell, height: cell, rx: 2 });
-        tipOn(r, [new Date(day).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }), `${n.toLocaleString("en-US")} ${n === 1 ? "review" : "reviews"}`]);
+        const r = svgEl("rect", { class: `h${level}${i === 0 ? " today" : ""}`, x: L + w * pitch, y: T + d * pitch, width: cell, height: cell, rx: 2 }), met = goal && n >= goal;
+        tipOn(r, [new Date(day).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }), `${n.toLocaleString("en-US")} ${n === 1 ? "review" : "reviews"}${met ? " · goal reached" : ""}`]);
         svg.append(r);
+        if (met) svg.append(svgEl("circle", { class: "goal", cx: L + w * pitch + cell / 2, cy: T + d * pitch + cell / 2, r: Math.max(1.5, cell * 0.15) }));
       }
     }
     for (const [d, label] of [[0, "Mon"], [2, "Wed"], [4, "Fri"]]) { const t = svgEl("text", { class: "tick", x: L - 6, y: T + d * pitch + cell - 2, "text-anchor": "end" }); t.textContent = label; svg.append(t); }
@@ -276,7 +278,7 @@ function initStats(index, nameByCode) {
     DATA = { answers, decks, now };
     const charts = el("div", "charts");
     charts.append(forecastSection(decks, now), retentionSection(answers, now));
-    root.replaceChildren(stripSection(answers, now), charts, heatSection(answers, now), weakSection(answers, now), mixSection(answers), quizSection(answers, decks, now));
+    root.replaceChildren(...(SRS.opts().goalOn ? [goalSection(answers, now)] : []), stripSection(answers, now), charts, heatSection(answers, now), weakSection(answers, now), mixSection(answers), quizSection(answers, decks, now));
     for (const [box, make] of later) box.replaceChildren(make()); // (charts once their boxes have a width)
     later = [];
   }
@@ -285,19 +287,17 @@ function initStats(index, nameByCode) {
   async function drawStack() {
     const o = SRS.opts();
     if (!stackBox) return;
-    if (!o.stackStats && !o.stackHeat) { stackBox.hidden = true; stackBox.replaceChildren(); return; }
+    if (!o.stackStats && !o.stackHeat && !o.goalOn) { stackBox.hidden = true; stackBox.replaceChildren(); return; }
     const now = Date.now(), { answers, names } = typeof ANSWERS === "object" ? await ANSWERS.all() : { answers: [], names: new Map() };
     NAMES = names;
-    const kids = [];
+    const kids = o.goalOn ? [goalSection(answers, now)] : [];
     if (o.stackStats) {
       const decks = SRS.decks().filter((d) => byId.has(d.id)), charts = el("div", "charts");
       charts.append(forecastSection(decks, now, 120), retentionSection(answers, now, 120));
       kids.push(stripSection(answers, now), charts);
     }
     if (o.stackHeat) kids.push(heatSection(answers, now));
-    const more = el("a", "all-stats", "All stats →");
-    more.href = "#stats";
-    kids.push(more);
+    if (o.stackStats || o.stackHeat) { const more = el("a", "all-stats", "All stats →"); more.href = "#stats"; kids.push(more); }
     stackBox.replaceChildren(...kids);
     stackBox.hidden = false;
     for (const [box, make] of later) box.replaceChildren(make());
@@ -354,19 +354,31 @@ function initStats(index, nameByCode) {
     return section("Retention", head, chartBox((box) => retentionChart(box, weeks, target, height)));
   }
 
-  // Reviews (not replays) day by day over the last year.
+  // Reviews (not replays) day by day over the last year; the streak: of days with any, or with the daily goal's.
   function heatSection(answers, now) {
-    const perDay = new Map(), year = SRS.dayStart(now, -364);
-    for (const a of answers) if (a.review && !a.replay && a.at >= year) { const d = SRS.dayStart(a.at); perDay.set(d, (perDay.get(d) || 0) + 1); }
+    const year = SRS.dayStart(now, -364), perDay = new Map([...SRS.reviewDays(answers)].filter(([d]) => d >= year));
     if (!perDay.size) return section("Heatmap", empty("No reviews yet"));
     // (the average and the share of days: from the first day with reviews)
     const span = SRS.days(Math.min(...perDay.keys()), now) + 1, total = [...perDay.values()].reduce((a, b) => a + b, 0);
-    let streak = 0;
-    for (let i = perDay.has(SRS.dayStart(now)) ? 0 : -1; perDay.has(SRS.dayStart(now, i)); i--) streak++;
+    const o = SRS.opts(), goal = o.goalOn ? o.goal : 0, streak = SRS.streak(perDay, now, goal || 1);
     const head = el("p", "chart-head"), key = el("div", "heat-key");
-    head.append(el("b", "", total.toLocaleString("en-US")), ` reviews · ${Math.round(total / span).toLocaleString("en-US")} a day · ${pct(perDay.size / span)} of days · streak ${streak} ${streak === 1 ? "day" : "days"}`);
-    key.innerHTML = 'Less<svg viewBox="0 0 66 10" width="66" height="10" aria-hidden="true">' + [0, 1, 2, 3, 4].map((l) => `<rect class="h${l}" x="${l * 14}" y="0" width="10" height="10" rx="2"/>`).join("") + "</svg>More";
-    return section("Heatmap", head, chartBox((box) => heatChart(box, perDay, now)), key);
+    head.append(el("b", "", total.toLocaleString("en-US")), ` reviews · ${Math.round(total / span).toLocaleString("en-US")} a day · ${pct(perDay.size / span)} of days · ${goal ? "goal " : ""}streak ${streak} ${streak === 1 ? "day" : "days"}`);
+    key.innerHTML = (goal ? '<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><rect class="h4" width="10" height="10" rx="2"/><circle class="goal" cx="5" cy="5" r="1.6"/></svg>Goal reached<span class="gap"></span>' : "")
+      + 'Less<svg viewBox="0 0 66 10" width="66" height="10" aria-hidden="true">' + [0, 1, 2, 3, 4].map((l) => `<rect class="h${l}" x="${l * 14}" y="0" width="10" height="10" rx="2"/>`).join("") + "</svg>More";
+    return section("Heatmap", head, chartBox((box) => heatChart(box, perDay, now, goal)), key);
+  }
+  // The daily goal: today's cards against it (the log's or the day's own count, the larger: see srs.js streak), and the
+  // days in a row it was reached.
+  function goalSection(answers, now) {
+    const goal = SRS.opts().goal, days = SRS.reviewDays(answers), n = Math.max(days.get(SRS.dayStart(now)) || 0, SRS.today(now));
+    const streak = SRS.streak(days, now, goal), done = n >= goal;
+    const s = el("section", `goal-bar${done ? " done" : ""}`), line = el("p", "goal-line"), track = el("div", "goal-track"), bar = el("i");
+    bar.style.width = `${Math.min(100, (n / goal) * 100)}%`;
+    track.append(bar);
+    line.append(el("b", "", done ? "✓ Daily goal reached" : `${n.toLocaleString("en-US")} / ${goal.toLocaleString("en-US")}`), done ? ` · ${n.toLocaleString("en-US")} cards today` : " cards today",
+      el("span", "goal-streak", streak ? `🔥 ${streak} ${streak === 1 ? "day" : "days"} in a row` : "No streak yet"));
+    s.append(line, track);
+    return s;
   }
 
   // Questions of the last 30 days asked 3 times or more (first answers): the lowest share right, or the slowest.

@@ -40,6 +40,10 @@
 // may be left out) and is gone back to once the re-learning ends (?return). With "Gentle review" on, a review with
 // rusty cards asks them gently: a layer at a time, the best remembered first, a miss again two questions later, with
 // twice the time limit.
+// Motivation (srs.js): with "Sets" on, a review stops for a break after every "Set size" questions (a review over
+// several quizzes: counted through it), "Set 2 of 6 done" and how it went over the page, its clock stopped until Next
+// set (or Stop here: End). With "Daily goal" on, the day's cards reaching the goal (as the daily limit counts them)
+// is told once a day: in the break before the next question, or in the results; with the days in a row it was reached.
 //
 //   const review = makeReview(deps)   (deps.play(def): a round started as the App starts one)
 //   review.hooks          what the Game asks of it (game.review): grade, asked, missed, answered, after, finished
@@ -226,7 +230,7 @@ export function makeReview({ quiz, model, map, game, storage, screens, setup, pl
   function tick() {
     if (!game.def || !game.def.review || $('play').hidden) { bar.hidden = true; return; }
     const q = game.round.asked();
-    if (q && !q.revealed && !(C && C.go)) { // (no clock while the review waits for a rating)
+    if (q && !q.revealed && !(C && C.go) && !S.hold) { // (nor during a break) // (no clock while the review waits for a rating)
       const t = performance.now() - S.t;
       fill.style.transform = `scaleX(${Math.min(1, Math.max(0, 1 - t / S.limit))})`;
       bar.classList.toggle('slow', t > S.fast);
@@ -411,6 +415,58 @@ export function makeReview({ quiz, model, map, game, storage, screens, setup, pl
     $('rScore').textContent = `${known} of ${no + unsure + known}`;
     $('rLine').textContent = `${unsure} unsure · ${no} not known · ${fmt((S.tEnd ??= performance.now()) - S.t0)}`;
   }
+  // (the daily goal reached and not yet told: told in the results)
+  function goalLine() {
+    const o = SRS.opts(), now = Date.now();
+    if (!o.goalOn || SRS.today(now) < o.goal || SRS.goalTold(now, true)) return;
+    $('rLine').textContent += ' · daily goal reached';
+    streakOf(now).then(n => { if (n > 1) $('rLine').textContent += ` · ${n} days in a row`; });
+  }
+  const streakOf = now => ANSWERS_LOG().then(a => SRS.streak(SRS.reviewDays(a), now, SRS.opts().goal), () => 0);
+  const ANSWERS_LOG = () => (typeof ANSWERS === 'object' ? ANSWERS.all().then(r => r.answers) : Promise.resolve([]));
+
+  /* ---------- sets and the daily goal: a break ---------- */
+  // Before a question (see asked): the questions answered a whole number of sets (not yet stopped there), or the goal
+  // reached and not yet told. The break lies over the page; its clock starts anew once it is left.
+  const pause = document.createElement('dialog');
+  pause.className = 'rv-break';
+  document.body.append(pause);
+  function breakDue() {
+    if (!S || !game.def || !game.def.review || game.def.relearn) return null;
+    const o = SRS.opts(), { res, total } = progress(), now = Date.now();
+    const set = o.setsOn && res.length > 0 && res.length % o.setSize === 0 && res.length < total && S.brokeAt !== res.length;
+    const goal = o.goalOn && SRS.today(now) >= o.goal && !SRS.goalTold(now);
+    return set || goal ? { set, goal } : null;
+  }
+  function hold({ set, goal }) {
+    const o = SRS.opts(), { res, total } = progress(), now = Date.now(), N = o.setSize;
+    S.hold = true;
+    if (set) S.brokeAt = res.length;
+    if (goal) SRS.goalTold(now, true);
+    const k = Math.round(res.length / N), sets = Math.ceil(total / N), part = res.slice(-N), known = part.filter(g => g >= KNOWN).length;
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    // (a ring: the sets done of all, or the goal: whole)
+    const share = set ? k / sets : 1, R = 34, L = 2 * Math.PI * R;
+    const ring = el('div', 'rv-ring');
+    ring.innerHTML = `<svg viewBox="0 0 84 84" aria-hidden="true"><circle class="track" cx="42" cy="42" r="${R}"/><circle class="done" cx="42" cy="42" r="${R}" stroke-dasharray="${L * share} ${L}" transform="rotate(-90 42 42)"/></svg>`;
+    ring.append(el('b', '', set ? `${k}/${sets}` : '✓'));
+    const lines = [];
+    if (set) lines.push(`${known} of ${part.length} known · ${total - res.length} ${total - res.length === 1 ? 'question' : 'questions'} left`);
+    const today = SRS.today(now);
+    if (o.goalOn) lines.push(goal ? `${today} cards today` : today >= o.goal ? `Daily goal reached ✓ · ${today} cards today` : `Daily goal ${today} / ${o.goal}`);
+    const sub = el('p', 'rv-sub', lines.join('\n')), streak = el('p', 'rv-streak');
+    const go = el('button', 'primary', set ? 'Next set' : 'Keep going'), stop = el('button', 'ghost', goal ? 'Stop for today' : 'Stop here');
+    go.type = stop.type = 'button';
+    const acts = el('div', 'rv-acts'); acts.append(go, stop);
+    pause.replaceChildren(ring, el('h2', '', goal ? 'Daily goal reached' : `Set ${k} of ${sets} done`), sub, streak, acts);
+    const leave = then => () => { if (!S || !S.hold) return; S.hold = false; pause.close(); S.t = performance.now(); then(); };
+    go.onclick = leave(() => { const f = $('play').querySelector('input:not([type=hidden])'); if (f && f.offsetParent) f.focus(); }); // (a way typed into: its field again)
+    stop.onclick = leave(() => $('endBtn').click());
+    pause.oncancel = e => { e.preventDefault(); go.click(); }; // (Escape: on)
+    pause.showModal(); go.focus();
+    if (o.goalOn) streakOf(now).then(n => { if (n > 0) streak.textContent = `🔥 ${n} ${n === 1 ? 'day' : 'days'} in a row`; });
+  }
+
   function listed() {
     const list = S.chain ? SRS.run().rated || [] : S.list;
     listBox.replaceChildren();
@@ -516,6 +572,7 @@ export function makeReview({ quiz, model, map, game, storage, screens, setup, pl
     cancelAnimationFrame(raf); bar.hidden = true;
     if (!result.ended && S.chain) { leave(); return; }
     results();
+    goalLine();
     listed();
     [...$('done').querySelectorAll('.legend li')].forEach((li, i) => { li.lastChild.textContent = ['Known', 'Unsure', '', 'Not known'][i]; });
   }
@@ -536,7 +593,7 @@ export function makeReview({ quiz, model, map, game, storage, screens, setup, pl
   if (relearnSpec != null) queueMicrotask(() => relearn(relearnSpec)); // (the review page's Re-learn)
 
   return {
-    hooks: { grade, asked, missed, answered, after, finished },
+    hooks: { grade, asked: q => { asked(q); const b = q && breakDue(); if (b) hold(b); }, missed, answered, after, finished },
     away,
     active: () => !!(game.def && game.def.review),
     rating: () => !!C,

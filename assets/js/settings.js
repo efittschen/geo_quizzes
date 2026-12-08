@@ -6,7 +6,8 @@ const $ = (id) => document.getElementById(id);
 
 // The settings (see srs.js): the three times of the clock and "Rating" (by the clock, or by hand: Pick in 4 s, Pick
 // and wait, Pick when slow, Pick at the end), the two limits, "Cards per map", Catch-up ("Re-learn rusty cards" and
-// "Gentle review", each on or off, and how many days past its due date a card is rusty), "Stack page" (a summary of the
+// "Gentle review", each on or off, and how many days past its due date a card is rusty), Motivation ("Daily goal" and
+// "Sets", each on or off, and their sizes), "Stack page" (a summary of the
 // review page's Stats, and its heatmap, on its Stack: each on or off), and the schedule: which
 // scheduler (FSRS or SM-2), and its options, with the names they have in Anki; only those of the chosen scheduler show.
 // onChange: the limits change the buttons; onCards: "Cards per map" turned off has made a question's cards one.
@@ -22,6 +23,10 @@ function initSettings(onChange, onCards) {
     $("rusty").value = o.rusty;
     $("stackStats").checked = o.stackStats;
     $("stackHeat").checked = o.stackHeat;
+    $("goalOn").checked = o.goalOn; $("goal").value = o.goal;
+    $("setsOn").checked = o.setsOn; $("setSize").value = o.setSize;
+    for (const row of document.querySelectorAll("[data-goal]")) row.hidden = !o.goalOn;
+    for (const row of document.querySelectorAll("[data-sets]")) row.hidden = !o.setsOn;
     for (const row of document.querySelectorAll("[data-catchup]")) row.hidden = !o.catchUp && !o.gentle;
     $("rate").value = o.rate;
     $("algo").value = o.algo;
@@ -51,7 +56,11 @@ function initSettings(onChange, onCards) {
   $("catchUp").addEventListener("change", (event) => { SRS.setOpts({ catchUp: event.target.checked }); show(); onChange(); });
   $("gentle").addEventListener("change", (event) => { SRS.setOpts({ gentle: event.target.checked }); show(); });
   $("rusty").addEventListener("change", () => { SRS.setOpts({ rusty: Math.min(365, Math.max(1, Math.round(+$("rusty").value) || 7)) }); show(); onChange(); });
-  for (const key of ["stackStats", "stackHeat"]) $(key).addEventListener("change", (event) => SRS.setOpts({ [key]: event.target.checked }));
+  // (a switch that doesn't stay: srs.js older than this page, from the browser's cache, which doesn't know it; said so)
+  const kept = (key, on) => { if (SRS.opts()[key] === on) return; const note = $("stale") || Object.assign(document.createElement("p"), { id: "stale", className: "set-stale" }); note.textContent = "This setting couldn't be saved: the page has an older copy of the site's scripts. Reload it without the cache (Ctrl+Shift+R, or Cmd+Shift+R on a Mac)."; $(key).closest(".set-card").before(note); };
+  for (const key of ["stackStats", "stackHeat", "goalOn", "setsOn"]) $(key).addEventListener("change", (event) => { SRS.setOpts({ [key]: event.target.checked }); kept(key, event.target.checked); show(); });
+  $("goal").addEventListener("change", () => { SRS.setOpts({ goal: Math.min(10000, Math.max(1, Math.round(+$("goal").value) || 100)) }); show(); });
+  $("setSize").addEventListener("change", () => { SRS.setOpts({ setSize: Math.min(500, Math.max(5, Math.round(+$("setSize").value) || 25)) }); show(); });
   $("defaults").addEventListener("click", () => { SRS.resetOpts(SCHEDULE); show(); });
   show();
   return show;

@@ -307,6 +307,7 @@ a.chip.relearn{text-decoration:none}
 .set-ctl input{width:4.6em}
 .set-ctl input[type=text]{width:7em}
 .set-ctl #max{width:6.4em}
+.set-stale{margin:0 0 12px;padding:10px 14px;border:1.5px solid var(--bad);border-radius:var(--radius);background:var(--card);color:var(--ink)} /* (settings.js: scripts from the cache, older than the page) */
 .set-ctl input.set-long{flex:1 1 12em;width:auto;min-width:0}
 .set-ctl input[readonly]{color:var(--muted)}
 .set-ctl input.set-box{width:18px;height:18px;padding:0;border:0;accent-color:var(--ink);cursor:pointer}
@@ -367,6 +368,16 @@ a.chip.relearn{text-decoration:none}
 .heat .h3,.heat-key .h3{fill:color-mix(in srgb,var(--c-ok) 78%,var(--card))}
 .heat .h4,.heat-key .h4{fill:var(--c-ok)}
 .heat rect.today{stroke:var(--ink);stroke-width:1.5}
+.heat .goal,.heat-key .goal{fill:var(--card);pointer-events:none}
+.heat-key .gap{width:10px}
+/* the daily goal (stats.js): today's cards against it, and the streak */
+.goal-bar{margin-top:20px;padding:10px 14px 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--card)}
+.stack-stats > .goal-bar{margin-top:0}
+.goal-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;margin:0 0 8px;color:var(--muted)}
+.goal-line b{font:600 1.15rem/1.2 var(--sans);color:var(--ink)}
+.goal-line .goal-streak{margin-left:auto;color:var(--ink);font-weight:600}
+.goal-track{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.goal-track i{display:block;height:100%;border-radius:4px;background:var(--c-ok)}
 .heat-key{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin:6px 2px 0;font-size:.8rem;color:var(--muted)}
 .chart-box:has(> .heat){padding:8px 8px 6px}
 /* the Stack's summary of Stats (stats.js): the same, smaller */

@@ -78,6 +78,8 @@
 //                 catchUp: false where "Re-learn rusty cards" is off, gentle: true where "Gentle review" is on; rusty:
 //                 "Rusty after", in days past its due date (see above); stackStats, stackHeat: true where the review
 //                 page's Stack shows a summary of its Stats, and the heatmap (assets/js/stats.js);
+//                 goalOn, goal: "Daily goal" on, and its cards a day; setsOn, setSize: "Sets" on, and the questions in
+//                 one (engine/app/review.js);
 //                 rate: how a review's answers are rated, "clock", "quick", "wait", "slow" or "end" (see above);
 //                 the schedule, named as in Anki's options: { algo: "fsrs" or "sm2", retain: FSRS's target
 //                 retention in %, steps: a new card's learning steps in minutes,
@@ -97,7 +99,7 @@ const SRS = (() => {
   const DAY = 864e5, MINUTE = 6e4;
   const ROLLOVER = 4; // a day starts at 4 am, as in Anki
   const MIN_EASE = 1.3, EASY_BONUS = 1.3, EASY_DAYS = 4; // SM-2, as in Anki: the least ease, and what easy adds
-  const OPTS = { easy: 2, fast: 6, limit: 15, round: 50, day: 200, perMap: true, rate: "clock", algo: "fsrs", retain: 90, steps: [1, 10], restep: 10, keep: 50, first: 1, ease: 250, hard: 120, max: 36500, catchUp: true, gentle: false, rusty: 7, stackStats: false, stackHeat: false };
+  const OPTS = { easy: 2, fast: 6, limit: 15, round: 50, day: 200, perMap: true, rate: "clock", algo: "fsrs", retain: 90, steps: [1, 10], restep: 10, keep: 50, first: 1, ease: 250, hard: 120, max: 36500, catchUp: true, gentle: false, rusty: 7, stackStats: false, stackHeat: false, goalOn: false, goal: 100, setsOn: false, setSize: 25 };
 
 
   // Start (4 am) of the day ts falls in, or of the day n days later: by the calendar, so clock changes don't shift it.
@@ -423,6 +425,22 @@ const SRS = (() => {
   const today = now => { const t = STORE.review().day; return t && STORE.ms(t.date) === dayStart(now) ? t.reviewed : 0; };
   const dayLeft = now => Math.max(0, opts().day - today(now));
   const reviewed = now => { const n = today(now) + 1; STORE.setReview(r => { r.day = { date: STORE.time(dayStart(now)), reviewed: n }; }); };
+  // The daily goal (goalOn, goal): reviews a day, as the answer log has them (answers.js: a card's first answer in a
+  // review, not a replay), by the day's start (reviewDays); the days in a row up to today with need of them or more
+  // (today's not yet reached doesn't break it; its count the log's or the day's own, the larger, as the log is written
+  // some seconds after); and whether today's reaching it was told already (goalTold; told: it is now).
+  function reviewDays(answers) { const m = new Map(); for (const a of answers) if (a.review && !a.replay) { const d = dayStart(a.at); m.set(d, (m.get(d) || 0) + 1); } return m; }
+  function streak(days, now, need = 1) {
+    const t = dayStart(now), count = d => (d === t ? Math.max(days.get(d) || 0, today(now)) : days.get(d) || 0);
+    let n = 0;
+    for (let i = count(t) >= need ? 0 : -1; count(dayStart(now, i)) >= need; i--) n++;
+    return n;
+  }
+  function goalTold(now, told = false) {
+    const day = STORE.time(dayStart(now)), was = STORE.review().goalTold === day;
+    if (told && !was) STORE.setReview(r => { r.goalTold = day; });
+    return was;
+  }
   // Put questions on the stack (those not on it yet), at a new card's first step: due in a minute. Returns how many.
   // on: how their round, a perfect one, was played ({ m, b }): kept with every one of its cards, those on the stack
   // already too, since a card is reviewed the way it was last played perfectly. With "Cards per map" off, a question
@@ -648,7 +666,7 @@ const SRS = (() => {
   // The settings' names in store.js.
   const KEPT_AS = [["easy", "easy"], ["fast", "known"], ["limit", "limit"], ["round", "perReview"], ["day", "perDay"], ["perMap", "perMap"], ["rate", "rating"], ["algo", "scheduler"], ["retain", "retention"],
     ["steps", "steps"], ["restep", "missStep"], ["keep", "kept"], ["first", "firstInterval"], ["ease", "ease"], ["hard", "unsure"], ["max", "longest"], ["catchUp", "catchUp"], ["gentle", "gentle"], ["rusty", "rustyAfter"],
-    ["stackStats", "stackStats"], ["stackHeat", "stackHeat"]];
+    ["stackStats", "stackStats"], ["stackHeat", "stackHeat"], ["goalOn", "dailyGoalOn"], ["goal", "dailyGoal"], ["setsOn", "sets"], ["setSize", "setSize"]];
   function opts() {
     const kept = STORE.settings(), o = { ...OPTS };
     for (const [here, there] of KEPT_AS) if (kept[there] != null) o[here] = kept[there];
@@ -660,7 +678,8 @@ const SRS = (() => {
     if (typeof o.perMap !== "boolean") o.perMap = OPTS.perMap;
     if (typeof o.catchUp !== "boolean") o.catchUp = OPTS.catchUp;
     if (typeof o.gentle !== "boolean") o.gentle = OPTS.gentle;
-    for (const key of ["stackStats", "stackHeat"]) if (typeof o[key] !== "boolean") o[key] = OPTS[key];
+    for (const key of ["stackStats", "stackHeat", "goalOn", "setsOn"]) if (typeof o[key] !== "boolean") o[key] = OPTS[key];
+    sane("goal", 1, 10000); sane("setSize", 5, 500);
     if (!RATINGS.includes(o.rate)) o.rate = OPTS.rate;
     if (!Array.isArray(o.steps) || !o.steps.every(m => m > 0)) o.steps = OPTS.steps;
     sane("retain", 70, 97); sane("restep", 0); sane("keep", 0, 100); sane("first", 1); sane("ease", MIN_EASE * 100); sane("hard", 50); sane("max", 1); sane("rusty", 1, 365);
@@ -683,5 +702,5 @@ const SRS = (() => {
   if (!opts().perMap) single();
   addEventListener("geoquizzes:fresh", () => { if (!opts().perMap) single(); });
 
-  return { MISSED, UNSURE, KNOWN, INSTANT, grade, deck, save, remove, setLayers, setGroups, setNames, calledOf, cardList, reschedule, setLooks, looksOf, sort, clash, convert, keyOf, single, decks, all, due, stats, pick, today, dayLeft, reviewed, add, answer, clocked, regrade, gradeList, overview, run, setRun, nextStop, stretch, ran, rerun, keepRated, regradeRun, tally, stopUrl, startRun, startPractice, practiceStop, opts, setOpts, resetOpts, until, dayStart, days , recall, rusty, relearned };
+  return { MISSED, UNSURE, KNOWN, INSTANT, grade, deck, save, remove, setLayers, setGroups, setNames, calledOf, cardList, reschedule, setLooks, looksOf, sort, clash, convert, keyOf, single, decks, all, due, stats, pick, today, dayLeft, reviewed, add, answer, clocked, regrade, gradeList, overview, run, setRun, nextStop, stretch, ran, rerun, keepRated, regradeRun, tally, stopUrl, startRun, startPractice, practiceStop, opts, setOpts, resetOpts, until, dayStart, days , recall, rusty, relearned, reviewDays, streak, goalTold };
 })();

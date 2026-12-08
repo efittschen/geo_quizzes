@@ -155,6 +155,7 @@ export function createApp({ quiz, model, map, game, modes, formats, screens, sto
   document.addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') return;
     if (e.key === 'Escape') { if (learn.shown()) learn.close(); return; }
+    if (e.target.closest && e.target.closest('dialog[open]')) return; // (a review's break: its own buttons)
     if (view === 'play' && game.mode && !(e.key === 'Enter' && e.target.tagName === 'BUTTON')) {
       if (e.key === ' ' && game.def.play.mode === 'draw') { e.preventDefault(); map.space(true); return; }
       game.mode.key(e);
