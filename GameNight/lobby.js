@@ -4,6 +4,7 @@
 //   rooms/KXRT/players/<id>    { name, color, at }: a player's seat; color is the place in COLORS, at when they came
 //   rooms/KXRT/here/<id>       true while that player's phone is on the line
 //   rooms/KXRT/points/<id>     the player's points of the evening
+//   rooms/KXRT/stage, pins     a game that is running (game.js)
 //
 // and its rules are: fifteen seats, one per color; no two players with one name (capitals aside); a name has at most
 // twelve characters. A player's id is made on their phone and kept there, so a phone that comes back has its seat.
@@ -34,13 +35,19 @@ export async function openRoom(net, { fresh = false } = {}) {
 }
 
 // The room as the lobby shows it, now and at every change: fn({ open, players }), players in the order they came, each
-// { id, name, color, at, here }; open is false once the room is gone. Gives the function that ends the watching.
+// { id, name, color, at, here, points }; open is false once the room is gone. Its four parts are watched each for
+// itself (not the whole room: a game's pins and stage are not the lobby's to hear of), and fn is first called when
+// all four have been heard of. Gives the function that ends the watching.
 export function watchRoom(net, code, fn, fail) {
-  return net.watch(room(code), r => {
-    if (!r || !r.made) return fn({ open: false, players: [] });
-    const players = Object.entries(r.players || {}).map(([id, p]) => ({ id, name: p.name, color: p.color, at: p.at, here: !!(r.here && r.here[id]) }));
+  const parts = ['made', 'players', 'here', 'points'], got = {};
+  const tell = () => {
+    if (parts.some(k => !(k in got))) return;
+    if (!got.made) return fn({ open: false, players: [] });
+    const players = Object.entries(got.players || {}).map(([id, p]) => ({ id, name: p.name, color: p.color, at: p.at, here: !!(got.here && got.here[id]), points: (got.points && got.points[id]) || 0 }));
     fn({ open: true, players: players.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)) });
-  }, fail);
+  };
+  const ends = parts.map(k => net.watch(`${room(code)}/${k}`, v => { got[k] = v; tell(); }, fail));
+  return () => { for (const end of ends) end(); };
 }
 
 // The TV takes a player out: the seat, its color and its points are free again.

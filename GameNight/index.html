@@ -6,9 +6,14 @@
 <meta name="theme-color" content="#05090E">
 <title>Game Night</title>
 <link rel="stylesheet" href="../assets/css/base.css">
+<link rel="stylesheet" href="lib/maplibre-gl.css">
+<link rel="stylesheet" href="globe.css">
+<link rel="stylesheet" href="reverse.css">
+<link rel="stylesheet" href="play.css">
 <style>
 /* The players' page (a phone's; the folder's own address, so the QR code and a typed address are short): the room's
-   code, unless the address has it; then a name and a color; then the lobby, until the TV starts something. */
+   code, unless the address has it; then a name and a color; then the lobby, until the TV starts a game, which fills
+   the page while it runs (play.js, play.css). */
 html,body{min-height:100%;background:radial-gradient(circle at 50% 30%,#0B1622 0,#05090E 75%) #05090E fixed;color:#fff}
 #phone{box-sizing:border-box;max-width:460px;min-height:100dvh;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));display:flex;flex-direction:column;gap:22px}
 header{display:flex;align-items:center;gap:10px;min-height:34px}
@@ -39,6 +44,7 @@ input:focus{border-color:#fff}
 #me{padding:26px 14px;border-radius:18px;font-size:2rem;box-shadow:0 6px 26px rgba(0,0,0,.45)}
 #count{margin-top:10px;font:700 1.25rem/1 var(--sans);font-variant-numeric:tabular-nums;text-align:center}
 #count small{font:inherit;color:rgba(255,255,255,.42)}
+#busy{font:700 .78rem/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;text-align:center;color:#F2B705}
 #others{display:grid;grid-template-columns:1fr 1fr;gap:9px}
 #s-stop{justify-content:center;align-items:center;gap:8px;text-align:center}
 #stop-what{font:700 2rem/1.1 var(--sans)}
@@ -64,15 +70,18 @@ input:focus{border-color:#fff}
   <section id="s-lobby" hidden>
     <div class="chip" id="me"></div>
     <div id="count"></div>
+    <div id="busy" hidden>Game on</div>
     <div id="others"></div>
     <button class="ghost" id="change" type="button">Change</button>
   </section>
   <section id="s-stop" hidden><b id="stop-what"></b><small id="stop-why"></small></section>
 </main>
+<div id="game" hidden></div>
 <script type="module">
 import { connect, LOCAL } from './net.js';
 import { COLORS, ink } from './colors.js';
 import { SEATS, watchRoom, enter, attend, tidy, newId } from './lobby.js';
+import { stagePath } from './game.js';
 
 const $ = id => document.getElementById(id);
 const kept = (key, make) => { try { let v = localStorage.getItem(key); if (!v && make) localStorage.setItem(key, v = make()); return v; } catch { return make ? make() : null; } };
@@ -87,8 +96,10 @@ let editing = false;    // seated, and changing the name or the color
 let picked = null;      // the color picked on the form
 let busy = false;       // a seat is being taken: the form waits
 let lit = null;         // the end of this phone's light, once it is seated
+let stage = null, stopStage = null;   // the game the TV is running, if any (game.js)
+let player = null, loading = null;    // the game on this phone (play.js), loaded when the player is seated
 
-function show(id) { for (const s of document.querySelectorAll('section')) s.hidden = s.id !== id; }
+function show(id) { for (const s of document.querySelectorAll('#phone > section')) s.hidden = s.id !== id; }
 function halt(what, why = '') { show('s-stop'); $('stop-what').textContent = what; $('stop-why').textContent = why; }
 function fail(e) {
   const why = String((e && (e.code || e.message)) || '');
@@ -100,6 +111,7 @@ const chip = (el, p) => { el.style.setProperty('--c', COLORS[p.color]); el.style
 // The room's code: typed here, or in the address the QR code gave.
 function askCode(note = '') {
   if (stop) stop(); stop = null; room = null; was = seated = editing = false;
+  if (stopStage) stopStage(); stopStage = null; stage = null; game(false);
   $('room').textContent = ''; $('code-note').textContent = note; $('code').value = code; $('code-go').disabled = code.length < 4;
   show('s-code');
 }
@@ -111,7 +123,19 @@ function join() {
   const u = new URL(location.href); u.searchParams.set('room', code); history.replaceState(null, '', u);
   $('room').textContent = code; $('code-go').disabled = true;
   if (stop) stop();
+  if (stopStage) stopStage();
   stop = watchRoom(net, code, r => { room = r; look(); }, fail);
+  stopStage = net.watch(stagePath(code), s => { stage = s; if (room) look(); }, fail);
+}
+
+// A game fills the page for the players it began with; everyone else stays where they are until it is over.
+function game(on) {
+  if (!on) { if (player) player.hide(); $('phone').hidden = false; return; }
+  if (player) { $('phone').hidden = true; return player.show(stage); }
+  ready();
+}
+function ready() {   // (asked for as soon as the player is seated, so the first game starts without a wait)
+  loading = loading || import('./play.js').then(m => { player = m.createPlayer({ net, code: () => code, me, el: $('game') }); if (room) look(); }, fail);
 }
 
 // What the room says, at every change of it: which of the page's parts shows.
@@ -123,6 +147,10 @@ function look() {
   if (busy && mine) busy = false;
   if (!mine && seated) { editing = false; $('name-note').textContent = 'Removed'; }   // (the TV took this player out)
   seated = !!mine;
+  const playing = !!(mine && stage && stage.at === 'game' && stage.who && stage.who[me]);
+  game(playing);
+  if (playing) return;
+  if (mine) ready();
   if (mine && !editing) return lobby(mine);
   if (!mine && room.players.length >= SEATS) return halt('Full');
   form(mine);
@@ -167,6 +195,7 @@ function lobby(mine) {
   $('count').replaceChildren(String(room.players.length), Object.assign(document.createElement('small'), { textContent: ' / ' + SEATS }));
   $('others').replaceChildren(...room.players.filter(p => p.id !== me).map(p => chip(Object.assign(document.createElement('div'), { className: 'chip' }), p)));
   $('name-note').textContent = $('color-note').textContent = '';
+  $('busy').hidden = !(stage && stage.at === 'game');
   show('s-lobby');
 }
 $('change').addEventListener('click', () => { editing = true; look(); });

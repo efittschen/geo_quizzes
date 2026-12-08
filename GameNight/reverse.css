@@ -1,0 +1,31 @@
+/* Game Night's reverse mode: a story in its element (reverse.js: storyView). Narrow (a phone): the pictures in a row
+   that is pushed sideways, the text under them, scrolling. Wide (a TV, a laptop): the text on the left, as large as
+   fits (reverse.js sets its size), the pictures on the right, nothing scrolls. rv-tall (set by the page): a narrow
+   element whose text is to fit as well, under the pictures (the TV's column beside the globe). */
+.rv-story{container-type:size;color:#fff;font-family:var(--sans,system-ui,sans-serif)}
+.rv-in{box-sizing:border-box;height:100%;display:flex;flex-direction:column;gap:14px;padding:14px 16px;overflow-y:auto;overscroll-behavior:contain}
+.rv-pics{flex:none;display:flex;gap:8px;height:min(38cqh,280px);overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.rv-pics:empty{display:none}
+.rv-pics figure{position:relative;flex:none;height:100%;margin:0;scroll-snap-align:center}
+.rv-pics img{display:block;height:100%;width:auto;max-width:86cqw;object-fit:contain;border-radius:8px;background:#0B1622}
+.rv-pics figcaption{position:absolute;left:6px;bottom:6px;max-width:calc(100% - 24px);padding:2px 6px;border-radius:4px;background:rgba(5,9,14,.72);font:500 10px/1.3 var(--sans,system-ui,sans-serif);color:rgba(255,255,255,.78)}
+.rv-words{font-size:1.02rem;line-height:1.5}
+.rv-title{margin:0 0 .5em;font-size:1.35em;font-weight:700;line-height:1.15}
+.rv-text p{margin:0 0 .8em}
+.rv-text p:last-child{margin-bottom:0}
+/* A gap, and after the answer the name that was in it */
+.rv-gap,.rv-story mark{color:#F2B705;font-weight:600;white-space:nowrap;background:none}
+.rv-story mark{white-space:normal}
+
+@container (min-width:860px) and (min-aspect-ratio:5/4){
+  .rv-in{--rv-fit:1;flex-direction:row-reverse;gap:3cqw;padding:5cqh 3.5cqw;overflow:hidden}
+  .rv-words{flex:1 1 58%;min-width:0;height:100%;overflow:hidden;line-height:1.42}
+  .rv-pics{flex:1 1 42%;min-width:0;height:100%;display:grid;grid-template-columns:repeat(var(--rv-cols,1),minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:1.2cqw;overflow:hidden}
+  .rv-pics figure{height:auto;min-height:0}
+  .rv-pics img{width:100%;height:100%;max-width:none;background:none}
+  .rv-pics figcaption{font-size:max(10px,1cqw)}
+}
+
+.rv-tall .rv-in{--rv-fit:1;overflow:hidden}
+.rv-tall .rv-pics{height:26cqh}
+.rv-tall .rv-words{flex:1;min-height:0;overflow:hidden;line-height:1.42}

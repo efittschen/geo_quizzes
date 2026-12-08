@@ -1,0 +1,36 @@
+/* Game Night's games on a phone (play.js): the element the game fills. The globe lies under everything; the name,
+   the clock and the buttons lie over it and let the taps through; a story (class sheet) and the board cover it. */
+.gp{position:fixed;inset:0;z-index:5;background:#05090E;color:#fff;font-family:var(--sans)}
+.gp[hidden]{display:none}
+.gp-globe{position:absolute;inset:0}
+.gp-ui{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;pointer-events:none}
+.gp header,.gp footer{flex:none;display:grid;justify-items:center;gap:6px;padding:0 16px;text-align:center}
+.gp header{padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:8px}
+.gp footer{padding-top:10px;padding-bottom:calc(22px + env(safe-area-inset-bottom))}
+.gp-bar{display:flex;align-items:baseline;gap:14px;text-shadow:0 1px 3px rgba(0,0,0,.9)}
+.gp-tag{font:700 .78rem/1.4 var(--sans);letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.75)}
+.gp-clock{font:700 1.5rem/1 var(--sans);font-variant-numeric:tabular-nums}
+.gp-clock.low{color:#FF8A80}
+.gp-name{margin:0;max-width:22em;font:700 clamp(1.35rem,5.5vw,2.2rem)/1.15 var(--sans);text-shadow:0 1px 3px rgba(0,0,0,.9),0 0 14px rgba(0,0,0,.7)}
+.gp-name:empty,.gp-result:empty,.gp-clock:empty,.gp-tag:empty{display:none}
+.gp-result{margin:0;font-weight:600;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.9)}
+.gp-mid{position:relative;flex:1;min-height:0}
+.gp-story,.gp-rows{position:absolute;inset:0;display:none;pointer-events:auto;background:#05090E}
+.gp.sheet .gp-story{display:block}
+.gp.sheet header,.gp.sheet footer,.gp[data-phase="board"] header,.gp[data-phase="board"] footer,.gp[data-phase="end"] header,.gp[data-phase="end"] footer{background:#05090E}
+
+.gp-keys{display:flex;gap:10px;pointer-events:auto}
+.gp-keys button{appearance:none;min-width:min(150px,38vw);padding:14px 22px;border-radius:12px;font:700 1.05rem/1 var(--sans);cursor:pointer}
+.gp-go{border:0;background:#F6F8F6;color:#15283A}
+.gp-go:disabled{opacity:.5;cursor:default}
+.gp-flip{border:2px solid rgba(255,255,255,.45);background:rgba(5,9,14,.6);color:#fff}
+.gp[data-kind="places"] .gp-flip,.gp:not([data-phase="ask"]) .gp-flip,.gp:not([data-phase="ask"]) .gp-go{display:none}
+
+/* The board: rank, player, this place's points, the total; the player's own row marked */
+.gp[data-phase="board"] .gp-rows,.gp[data-phase="end"] .gp-rows{display:flex;flex-direction:column;justify-content:safe center;gap:6px;padding:8px 12px;overflow-y:auto}
+.gp-row{flex:none;display:grid;grid-template-columns:1.5em minmax(0,1fr) 3.6em 4.4em;align-items:center;gap:8px;padding:4px 6px;border-radius:12px;font:700 1rem/1 var(--sans);font-variant-numeric:tabular-nums}
+.gp-row.me{background:rgba(255,255,255,.1)}
+.gp-row i{font-style:normal;text-align:right;color:rgba(255,255,255,.5)}
+.gp-row b{padding:10px 10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-radius:9px;background:var(--c);color:var(--ink)}
+.gp-row em{font-style:normal;text-align:right;color:#5EE6A8}
+.gp-row strong{text-align:right}
