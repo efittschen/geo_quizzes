@@ -3,9 +3,10 @@
 //   Today, This week   answers given, the share right at once, the median time (what is due: the page's top, review.js)
 //   Forecast           the cards due on each of the next 30 days (today's with those overdue; its column cut where
 //                      it would flatten the others), and beside it
-//   Retention          in reviews, the share of cards out of their learning steps that were known (unsure counts as
-//                      known, as in Anki), over 30 days and week by week from the first week with reviews, against
-//                      the target retention (srs.js)
+//   Retention          against the target retention (srs.js), as its switch says: Reviewed, in reviews, the share of
+//                      cards out of their learning steps that were known (unsure counts as known, as in Anki), over
+//                      30 days and week by week from the first week with reviews; All cards, the whole stack's chance
+//                      of recall as the scheduler sees it, overdue cards too, now and at the end of each week
 //   Heatmap            reviews day by day over the last year (as many weeks as fit), darker the more there were, as
 //                      in Anki; with their number, the daily average, the share of days with reviews and the streak
 //                      (with "Daily goal" on: of days it was reached, each of them marked with a dot)
@@ -183,22 +184,30 @@ function initStats(index, nameByCode) {
     for (const i of f.w < 240 ? [0, 14, 28] : [0, 7, 14, 21, 28]) if (i < counts.length) xLabel(f, f.M.l + i * slot + slot / 2, i ? dateShort(SRS.dayStart(now, i)) : "Today");
     return f.svg;
   }
-  // Retention week by week (dots on a line, weeks with enough reviews, each with its share where there is room), and
-  // the target as a line of its own. The scale from 80% (lower where a week or the target is near it) to 100%.
-  function retentionChart(box, weeks, target, height = 162) {
-    const low = Math.min(target, ...weeks.filter((w) => w.n >= 5).map((w) => w.r * 100)), lo = Math.max(0, Math.min(80, Math.floor((low - 5) / 10) * 10));
+  // Retention week by week (dots on a line, weeks with enough reviews, each with its share where there is room; the
+  // line broken where weeks between had too few), and the target as a line of its own. all: the whole stack's recall,
+  // every week. The scale from 80% (lower where a week or the target is near it) to 100%.
+  function retentionChart(box, weeks, target, height = 162, all = false) {
+    const shown = (w) => w.n >= (all ? 1 : 5);
+    const low = Math.min(target, ...weeks.filter(shown).map((w) => w.r * 100)), lo = Math.max(0, Math.min(80, Math.floor((low - 5) / 10) * 10));
     const f = frame(box, height), y = (v) => f.M.t + f.h - ((v - lo) / (100 - lo)) * f.h; // (as high as the forecast beside it)
     const step = f.w / Math.max(1, weeks.length - 1), x = (i) => f.M.l + i * step;
     yAxis(f, ticks(100 - lo, 2).map((v) => v + lo).filter((v) => v <= 100), y, (v) => `${v}%`);
     f.svg.append(svgEl("line", { class: "target", x1: f.M.l, x2: f.W - f.M.r, y1: y(target), y2: y(target) }));
     const tl = svgEl("text", { class: "tick target-t", x: f.W - f.M.r, y: y(target) - 5, "text-anchor": "end" }); tl.textContent = `Target ${target}%`; f.svg.append(tl);
-    const pts = weeks.map((w, i) => (w.n >= 5 ? [x(i), y(w.r * 100), w, i] : null)).filter(Boolean);
-    if (pts.length > 1) f.svg.append(svgEl("polyline", { class: "line", points: pts.map(([a, b]) => `${a},${b}`).join(" ") }));
-    for (const [px, py, w] of pts) {
+    const pts = weeks.map((w, i) => (shown(w) ? [x(i), y(w.r * 100), w, i] : null)).filter(Boolean);
+    let run = [];
+    for (const p of [...pts, null]) {
+      if (p && (!run.length || p[3] === run[run.length - 1][3] + 1)) { run.push(p); continue; }
+      if (run.length > 1) f.svg.append(svgEl("polyline", { class: "line", points: run.map(([a, b]) => `${a},${b}`).join(" ") }));
+      run = p ? [p] : [];
+    }
+    for (const [px, py, w, i] of pts) {
       const dot = svgEl("circle", { class: "dot", cx: px, cy: py, r: 4 });
-      tipOn(dot, [`Week of ${dateShort(w.from)}`, `${pct(w.r)} · ${w.n} reviews`]);
+      tipOn(dot, [all ? (i === weeks.length - 1 ? "Now" : `End of the week of ${dateShort(w.from)}`) : `Week of ${dateShort(w.from)}`, `${pct(w.r)} · ${w.n.toLocaleString("en-US")} ${all ? "cards" : "reviews"}`]);
       f.svg.append(dot);
-      if (step >= 36) { const v = svgEl("text", { class: "tick", x: px, y: py - 9, "text-anchor": "middle" }); v.textContent = pct(w.r); f.svg.append(v); }
+      const under = px > f.W - f.M.r - 70 && Math.abs(py - 9 - (y(target) - 5)) < 12; // (where the target's label is: below the dot)
+      if (step >= 36) { const v = svgEl("text", { class: "tick", x: px, y: under ? py + 16 : py - 9, "text-anchor": i === weeks.length - 1 && weeks.length > 1 ? "end" : "middle" }); v.textContent = pct(w.r); f.svg.append(v); }
     }
     const every = f.w < 240 ? weeks.length : weeks.length <= 6 ? 1 : 4, end = weeks.length - 1; // (narrow: the first and last)
     weeks.forEach((w, i) => { if (i % every === 0 || i === end) xLabel(f, x(i), dateShort(w.from), i === 0 ? "start" : i === end ? "end" : "middle"); });
@@ -277,7 +286,7 @@ function initStats(index, nameByCode) {
     const decks = SRS.decks().filter((d) => byId.has(d.id));
     DATA = { answers, decks, now };
     const charts = el("div", "charts");
-    charts.append(forecastSection(decks, now), retentionSection(answers, now));
+    charts.append(forecastSection(decks, now), retentionSection(answers, decks, now));
     root.replaceChildren(...(SRS.opts().goalOn ? [goalSection(answers, now)] : []), stripSection(answers, now), charts, heatSection(answers, now), weakSection(answers, now), mixSection(answers), quizSection(answers, decks, now));
     for (const [box, make] of later) box.replaceChildren(make()); // (charts once their boxes have a width)
     later = [];
@@ -293,7 +302,7 @@ function initStats(index, nameByCode) {
     const kids = o.goalOn ? [goalSection(answers, now)] : [];
     if (o.stackStats) {
       const decks = SRS.decks().filter((d) => byId.has(d.id)), charts = el("div", "charts");
-      charts.append(forecastSection(decks, now, 120), retentionSection(answers, now, 120));
+      charts.append(forecastSection(decks, now, 120), retentionSection(answers, decks, now, 120));
       kids.push(stripSection(answers, now), charts);
     }
     if (o.stackHeat) kids.push(heatSection(answers, now));
@@ -341,17 +350,57 @@ function initStats(index, nameByCode) {
     return section("Forecast", head, chartBox((box) => forecastChart(box, counts, now, height)));
   }
 
-  function retentionSection(answers, now, height) {
-    const target = SRS.opts().retain, reviews = answers.filter((a) => a.review && !a.replay && !a.learning && a.g != null);
-    const month = reviews.filter((a) => a.at >= now - 30 * DAY);
-    if (!month.length) return section("Retention", empty("No reviews yet"));
-    const share = (list) => list.filter((a) => a.g >= SRS.UNSURE).length / list.length;
+  // Retention, as its switch says (kept with the settings, store.js: retentionView). Reviewed: the share of reviews
+  // known, over 30 days and week by week. All cards: how well the whole stack is remembered, as the scheduler sees it
+  // (SRS.recall, each card's chance of recall since its last answer, overdue ones too: time away shows), now and at the
+  // end of each week, from each card's last rated answer before then (its stability in the log, else its interval
+  // where that is a day or more, else FSRS's first stability for its rating).
+  const FIRST_ST = [0.212, 1.2931, 2.3065, 8.2956];
+  const retentionView = () => (STORE.settings().retentionView === "all" ? "all" : "reviewed");
+  function retentionSection(answers, decks, now, height) {
+    const target = SRS.opts().retain, s = section("Retention"), title = s.firstChild, seg = el("div", "view-pick");
+    seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Retention of");
+    for (const [v, label] of [["reviewed", "Reviewed"], ["all", "All cards"]]) {
+      const b = el("button", "", label); b.type = "button"; b.setAttribute("aria-pressed", v === retentionView());
+      b.onclick = () => { STORE.setSettings((x) => { x.retentionView = v; }); for (const x of seg.children) x.setAttribute("aria-pressed", x === b); fill(true); };
+      seg.append(b);
+    }
     const start = SRS.dayStart(now, -7 * 11 - (new Date(SRS.dayStart(now)).getDay() + 6) % 7); // (12 weeks, each from a Monday)
-    const all = Array.from({ length: 12 }, (_, i) => { const from = start + i * 7 * DAY, list = reviews.filter((a) => a.at >= from && a.at < from + 7 * DAY); return { from, n: list.length, r: list.length ? share(list) : 0 }; });
-    const weeks = all.slice(Math.max(0, all.findIndex((w) => w.n))); // (from the first week with reviews)
-    const head = el("p", "chart-head");
-    head.append(el("b", "", pct(share(month))), ` · target ${target}%`, el("span", "more", ` · ${month.length} reviews · 30 days`));
-    return section("Retention", head, chartBox((box) => retentionChart(box, weeks, target, height)));
+    const starts = Array.from({ length: 12 }, (_, i) => start + i * 7 * DAY);
+    function reviewed() {
+      const reviews = answers.filter((a) => a.review && !a.replay && !a.learning && a.g != null), month = reviews.filter((a) => a.at >= now - 30 * DAY);
+      if (!month.length) return { none: reviews.length ? "No reviews in the last 30 days" : "No reviews yet" };
+      const share = (list) => list.filter((a) => a.g >= SRS.UNSURE).length / list.length;
+      const all = starts.map((from) => { const list = reviews.filter((a) => a.at >= from && a.at < from + 7 * DAY); return { from, n: list.length, r: list.length ? share(list) : 0 }; });
+      return { r: share(month), more: ` · ${month.length.toLocaleString("en-US")} reviews · 30 days`, weeks: all.slice(Math.max(0, all.findIndex((w) => w.n))) }; // (from the first week with reviews)
+    }
+    function allCards() {
+      const cards = decks.flatMap((d) => SRS.all(d).map((k) => d.c[k]).filter((c) => c.l != null));
+      if (!cards.length) return { none: "No cards yet" };
+      const perMap = SRS.opts().perMap, rated = answers.filter((a) => a.g != null), last = new Map();
+      let j = 0;
+      const weeks = starts.map((from) => {
+        const end = Math.min(from + 7 * DAY, now);
+        for (; j < rated.length && rated[j].at < end; j++) { const a = rated[j]; last.set(perMap ? `${keyOf(a)}|${a.look}` : keyOf(a), { st: a.st ?? (a.iv >= 1440 ? a.iv / 1440 : FIRST_ST[Math.min(3, a.g)]), df: a.df ?? 5, l: a.at }); }
+        let sum = 0;
+        for (const c of last.values()) sum += SRS.recall(c, end);
+        return { from, n: last.size, r: last.size ? sum / last.size : 0 };
+      }).filter((w) => w.n);
+      const r = cards.reduce((sum, c) => sum + SRS.recall(c, now), 0) / cards.length;
+      if (weeks.length) Object.assign(weeks[weeks.length - 1], { n: cards.length, r }); // (this week's: the stack as it is now)
+      return { r, more: ` · ${cards.length.toLocaleString("en-US")} cards · now`, weeks };
+    }
+    function fill(shown) {
+      const all = retentionView() === "all", { none, r, more, weeks } = all ? allCards() : reviewed(), head = el("p", "chart-head with-pick"), said = el("span");
+      head.append(said, seg);
+      if (none) { s.replaceChildren(title, head, empty(none)); return; }
+      said.append(el("b", "", pct(r)), ` · target ${target}%`, el("span", "more", more));
+      const make = (box) => retentionChart(box, weeks, target, height, all), box = shown ? el("div", "chart-box") : chartBox(make);
+      s.replaceChildren(title, head, box);
+      if (shown) box.append(make(box)); // (switched: its box has its width already)
+    }
+    fill(false);
+    return s;
   }
 
   // Reviews (not replays) day by day over the last year; the streak: of days with any, or with the daily goal's.

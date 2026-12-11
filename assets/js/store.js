@@ -45,7 +45,7 @@
 //                                 engine/screens/setup.js); catchUp: false once "Re-learn rusty cards" is turned off, gentle: true
 //                                 once "Gentle review" is turned on, rustyAfter: the days past its due date after which a card is rusty (all
 //                                 srs.js); stackStats, stackHeat: true once the review page's Stack shows a summary of
-//                                 its Stats, and the heatmap (see stats.js); dailyGoalOn, dailyGoal: "Daily goal" on, and
+//                                 its Stats, and the heatmap (see stats.js); retentionView: "all" once Stats shows retention of all cards; dailyGoalOn, dailyGoal: "Daily goal" on, and
 //                                 its cards a day; sets, setSize: "Sets" on, and the questions in one (engine/app/review.js); open: the folders open in "All quizzes"; changed: when any but `open` last
 //                                 changed here (a time, for the online copy) }
 //   geoquizzes.review           { day: { date, reviewed }: cards reviewed today; run: a review in progress; practice: a practice over
