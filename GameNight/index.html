@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05090E">
+<title>Game Night</title>
+<link rel="stylesheet" href="../assets/css/base.css">
+<link rel="stylesheet" href="lib/maplibre-gl.css">
+<link rel="stylesheet" href="globe.css">
+<link rel="stylesheet" href="reverse.css">
+<link rel="stylesheet" href="play.css">
+<style>
+/* The players' page (a phone's; the folder's own address, so the QR code and a typed address are short): the room's
+   code, unless the address has it; then a name and a color; then the lobby, until the TV starts a game, which fills
+   the page while it runs (play.js, play.css). */
+html,body{min-height:100%;background:radial-gradient(circle at 50% 30%,#0B1622 0,#05090E 75%) #05090E fixed;color:#fff}
+#phone{box-sizing:border-box;max-width:460px;min-height:100dvh;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));display:flex;flex-direction:column;gap:22px}
+header{display:flex;align-items:center;gap:10px;min-height:34px}
+h1{margin:0;font:700 .86rem/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.72)}
+#line{font:700 .68rem/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;padding:5px 9px;border-radius:10px;background:#D2433B}
+#room{margin-left:auto;font:700 1.05rem/1 var(--sans);letter-spacing:.22em;padding:8px 6px 8px 12px;border-radius:9px;background:rgba(255,255,255,.09)}
+#room:empty{display:none}
+section{flex:1;display:flex;flex-direction:column;gap:12px}
+.label{display:flex;align-items:baseline;gap:10px;margin-top:8px;font:700 .78rem/1.2 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.7)}
+.note{color:#FF8A80}
+input{box-sizing:border-box;width:100%;appearance:none;padding:14px 16px;border:2px solid rgba(255,255,255,.18);border-radius:14px;background:rgba(255,255,255,.08);color:#fff;font:700 1.6rem/1.2 var(--sans);outline:none}
+input:focus{border-color:#fff}
+#code{padding-left:calc(16px + .5em);text-align:center;letter-spacing:.5em;font-size:2.6rem;text-transform:uppercase}
+.go,.ghost{appearance:none;width:100%;margin-top:auto;padding:16px;border-radius:14px;font:700 1.1rem/1 var(--sans);cursor:pointer}
+.go{border:0;background:#F6F8F6;color:#15283A}
+.go:disabled{opacity:.32;cursor:default}
+.ghost{border:2px solid rgba(255,255,255,.28);background:transparent;color:#fff}
+
+/* The fifteen colors: a free one a full dot, the picked one ringed, another player's faint */
+#colors{display:grid;grid-template-columns:repeat(5,1fr);gap:14px 12px}
+#colors button{appearance:none;aspect-ratio:1;min-width:0;padding:0;border:0;border-radius:50%;background:var(--c);cursor:pointer;transition:transform .12s}
+#colors button[aria-checked="true"]{transform:scale(1.06);box-shadow:0 0 0 4px #05090E,0 0 0 7px #fff}
+#colors button:disabled{opacity:.14;cursor:default}
+
+/* The lobby: the player's own seat, how many are in, the others */
+.chip{box-sizing:border-box;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:center;padding:12px 12px;border:2px solid var(--c);border-radius:13px;background:var(--c);color:var(--ink);font:700 1.05rem/1.15 var(--sans)}
+.chip.away{border-color:color-mix(in srgb,var(--c) 42%,#0B1622);background:color-mix(in srgb,var(--c) 20%,#0B1622);color:rgba(255,255,255,.6)}
+#me{padding:26px 14px;border-radius:18px;font-size:2rem;box-shadow:0 6px 26px rgba(0,0,0,.45)}
+#count{margin-top:10px;font:700 1.25rem/1 var(--sans);font-variant-numeric:tabular-nums;text-align:center}
+#count small{font:inherit;color:rgba(255,255,255,.42)}
+#busy{font:700 .78rem/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;text-align:center;color:#F2B705}
+#others{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#s-stop{justify-content:center;align-items:center;gap:8px;text-align:center}
+#stop-what{font:700 2rem/1.1 var(--sans)}
+#stop-why{font:500 .9rem/1.3 var(--sans);color:rgba(255,255,255,.55)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main id="phone">
+  <header><h1>Game Night</h1><span id="line" hidden>Offline</span><span id="room"></span></header>
+  <section id="s-code" hidden>
+    <label class="label" for="code">Room <span class="note" id="code-note"></span></label>
+    <input id="code" maxlength="4" inputmode="text" enterkeyhint="go" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
+    <button class="go" id="code-go" type="button" disabled>Join</button>
+  </section>
+  <section id="s-seat" hidden>
+    <label class="label" for="name">Name <span class="note" id="name-note"></span></label>
+    <input id="name" maxlength="12" enterkeyhint="done" autocapitalize="words" autocomplete="off" autocorrect="off" spellcheck="false">
+    <span class="label">Color <span class="note" id="color-note"></span></span>
+    <div id="colors" role="radiogroup" aria-label="Color"></div>
+    <button class="go" id="seat-go" type="button" disabled>Join</button>
+  </section>
+  <section id="s-lobby" hidden>
+    <div class="chip" id="me"></div>
+    <div id="count"></div>
+    <div id="busy" hidden>Game on</div>
+    <div id="others"></div>
+    <button class="ghost" id="change" type="button">Change</button>
+  </section>
+  <section id="s-stop" hidden><b id="stop-what"></b><small id="stop-why"></small></section>
+</main>
+<div id="game" hidden></div>
+<script type="module">
+import { connect, LOCAL } from './net.js';
+import { COLORS, ink } from './colors.js';
+import { SEATS, watchRoom, enter, attend, tidy, newId } from './lobby.js';
+import { stagePath } from './game.js';
+
+const $ = id => document.getElementById(id);
+const kept = (key, make) => { try { let v = localStorage.getItem(key); if (!v && make) localStorage.setItem(key, v = make()); return v; } catch { return make ? make() : null; } };
+const keep = (key, v) => { try { localStorage.setItem(key, v); } catch {} };
+const letters = s => String(s || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+
+const me = kept('gn-id', newId);   // this phone's player, the same after a reload or a sleep
+let net, code = letters(new URLSearchParams(location.search).get('room')), stop = null, room = null;
+let was = false;        // the room was there (so gone means closed, not mistyped)
+let seated = false;     // this phone had a seat at the last look
+let editing = false;    // seated, and changing the name or the color
+let picked = null;      // the color picked on the form
+let busy = false;       // a seat is being taken: the form waits
+let lit = null;         // the end of this phone's light, once it is seated
+let stage = null, stopStage = null;   // the game the TV is running, if any (game.js)
+let player = null, loading = null;    // the game on this phone (play.js), loaded when the player is seated
+
+function show(id) { for (const s of document.querySelectorAll('#phone > section')) s.hidden = s.id !== id; }
+function halt(what, why = '') { show('s-stop'); $('stop-what').textContent = what; $('stop-why').textContent = why; }
+function fail(e) {
+  const why = String((e && (e.code || e.message)) || '');
+  if (stop) stop(); stop = null;
+  halt(/permission/i.test(why) ? 'No access' : 'No connection', why); console.error(e);
+}
+const chip = (el, p) => { el.style.setProperty('--c', COLORS[p.color]); el.style.setProperty('--ink', ink(COLORS[p.color])); el.textContent = p.name; el.classList.toggle('away', p.here === false); return el; };
+
+// The room's code: typed here, or in the address the QR code gave.
+function askCode(note = '') {
+  if (stop) stop(); stop = null; room = null; was = seated = editing = false;
+  if (stopStage) stopStage(); stopStage = null; stage = null; game(false);
+  $('room').textContent = ''; $('code-note').textContent = note; $('code').value = code; $('code-go').disabled = code.length < 4;
+  show('s-code');
+}
+$('code').addEventListener('input', () => { const c = $('code'); c.value = letters(c.value); $('code-go').disabled = c.value.length < 4; $('code-note').textContent = ''; });
+$('code').addEventListener('keydown', e => { if (e.key === 'Enter' && !$('code-go').disabled) $('code-go').click(); });
+$('code-go').addEventListener('click', () => { code = letters($('code').value); if (code.length === 4) join(); });
+
+function join() {
+  const u = new URL(location.href); u.searchParams.set('room', code); history.replaceState(null, '', u);
+  $('room').textContent = code; $('code-go').disabled = true;
+  if (stop) stop();
+  if (stopStage) stopStage();
+  stop = watchRoom(net, code, r => { room = r; look(); }, fail);
+  stopStage = net.watch(stagePath(code), s => { stage = s; if (room) look(); }, fail);
+}
+
+// A game fills the page for the players it began with; everyone else stays where they are until it is over.
+function game(on) {
+  if (!on) { if (player) player.hide(); $('phone').hidden = false; return; }
+  if (player) { $('phone').hidden = true; return player.show(stage); }
+  ready();
+}
+function ready() {   // (asked for as soon as the player is seated, so the first game starts without a wait)
+  loading = loading || import('./play.js').then(m => { player = m.createPlayer({ net, code: () => code, me, el: $('game') }); if (room) look(); }, fail);
+}
+
+// What the room says, at every change of it: which of the page's parts shows.
+function look() {
+  if (!room.open) return askCode(was ? 'Closed' : 'No such room');
+  was = true;
+  const mine = room.players.find(p => p.id === me);
+  if (mine && !lit) lit = attend(net, code, me);
+  if (busy && mine) busy = false;
+  if (!mine && seated) { editing = false; $('name-note').textContent = 'Removed'; }   // (the TV took this player out)
+  seated = !!mine;
+  const playing = !!(mine && stage && stage.at === 'game' && stage.who && stage.who[me]);
+  game(playing);
+  if (playing) return;
+  if (mine) ready();
+  if (mine && !editing) return lobby(mine);
+  if (!mine && room.players.length >= SEATS) return halt('Full');
+  form(mine);
+}
+
+// The form: the name, and the colors nobody else has. It is filled when it comes up and left alone while it shows.
+function form(mine) {
+  if ($('s-seat').hidden) {
+    $('name').value = mine ? mine.name : kept('gn-name') || '';
+    picked = mine ? mine.color : null;
+    $('seat-go').textContent = mine ? 'Save' : 'Join';
+    if (!$('colors').children.length) $('colors').replaceChildren(...COLORS.map((c, i) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button' });
+      b.setAttribute('role', 'radio'); b.style.setProperty('--c', c); b.dataset.i = i;
+      return b;
+    }));
+    show('s-seat');
+  }
+  const taken = new Set(room.players.filter(p => p.id !== me).map(p => p.color));
+  if (taken.has(picked)) picked = null;
+  for (const b of $('colors').children) { b.disabled = taken.has(+b.dataset.i); b.setAttribute('aria-checked', +b.dataset.i === picked); }
+  $('seat-go').disabled = busy || picked == null || !tidy($('name').value);
+}
+$('name').addEventListener('input', () => { $('name-note').textContent = ''; form(); });
+$('name').addEventListener('keydown', e => { if (e.key === 'Enter') $('name').blur(); });
+$('colors').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; picked = +b.dataset.i; $('color-note').textContent = ''; form(); });
+$('seat-go').addEventListener('click', async () => {
+  const name = tidy($('name').value), color = picked;
+  busy = true; form();
+  let r; try { r = await enter(net, code, me, name, color); } catch (e) { busy = false; return fail(e); }
+  if (r === 'ok') { keep('gn-name', name); editing = false; }
+  else {
+    busy = false;
+    if (r === 'name' && tidy($('name').value) === name) $('name-note').textContent = 'Taken';
+    if (r === 'color' && picked === color) { $('color-note').textContent = 'Taken'; picked = null; }   // (not a color picked since)
+  }
+  look();
+});
+
+function lobby(mine) {
+  chip($('me'), { ...mine, here: true });
+  $('count').replaceChildren(String(room.players.length), Object.assign(document.createElement('small'), { textContent: ' / ' + SEATS }));
+  $('others').replaceChildren(...room.players.filter(p => p.id !== me).map(p => chip(Object.assign(document.createElement('div'), { className: 'chip' }), p)));
+  $('name-note').textContent = $('color-note').textContent = '';
+  $('busy').hidden = !(stage && stage.at === 'game');
+  show('s-lobby');
+}
+$('change').addEventListener('click', () => { editing = true; look(); });
+
+try {
+  net = await connect();
+  let down = 0;   // Offline shows once the line has been down for two seconds (it is down for a moment at the start)
+  net.online(up => { clearTimeout(down); if (up) $('line').hidden = true; else down = setTimeout(() => { $('line').hidden = false; }, 2000); });
+  if (code.length === 4) join(); else askCode();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>

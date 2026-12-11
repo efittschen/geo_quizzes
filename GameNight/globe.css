@@ -1,0 +1,28 @@
+/* Game Night's globe (globe.js): the element it fills, its credit, and the marks on it. */
+.gn-globe{position:relative;overflow:hidden;background:radial-gradient(circle at 50% 50%,#0B1622 0,#05090E 70%);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.gn-globe .maplibregl-canvas{outline:none}
+.gn-globe.asking .maplibregl-canvas-container.maplibregl-interactive{cursor:crosshair}
+.gn-credit{position:absolute;left:8px;bottom:6px;z-index:2;pointer-events:none;font:500 10px/1.2 var(--sans,system-ui,sans-serif);color:rgba(255,255,255,.5)}
+.gn-lines{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}   /* the lines from the guesses to the place */
+
+/* A mark sits on its point: the dot around it, the name over it. Behind the globe MapLibre hides it. Its sizes are in
+   em: 12px on a phone, times the scale the globe was made with (a TV's is larger). */
+.gn-mark{width:0;height:0;pointer-events:none;transition:opacity .15s;font:600 calc(12px*var(--gn-scale,1))/1 var(--sans,system-ui,sans-serif)}
+.gn-mark i{position:absolute;left:-.667em;top:-.667em;width:1.333em;height:1.333em;box-sizing:border-box;border-radius:50%;background:var(--c);border:.2em solid #fff;box-shadow:0 0 0 .12em rgba(0,0,0,.55),0 .16em .5em rgba(0,0,0,.5)}
+.gn-mark span{position:absolute;left:0;bottom:1.1em;transform:translateX(-50%);will-change:transform;white-space:nowrap;padding:.33em .66em;border-radius:.85em;border:.125em solid var(--c);background:rgba(8,16,24,.86);color:#fff}
+.gn-mark small{margin-left:.5em;font:inherit;font-weight:500;opacity:.72}
+
+/* The player's own guess: larger, over the others */
+.gn-guess.me i,.gn-pin i{left:-.917em;top:-.917em;width:1.833em;height:1.833em;border-width:.25em}
+.gn-guess.me span{bottom:1.25em;font-size:1.083em}
+
+/* The pin while it can still be moved (a ring going out from it), and locked (a tick on it) */
+.gn-pin i::before{content:"";position:absolute;inset:-.25em;border-radius:50%;border:.167em solid #fff;animation:gn-ring 1.4s ease-out infinite}
+.gn-pin.locked i::before{animation:none;opacity:0}
+.gn-pin.locked i::after{content:"";position:absolute;left:.42em;top:.125em;width:.42em;height:.83em;border:solid #0B1622;border-width:0 .21em .21em 0;transform:rotate(45deg)}
+@keyframes gn-ring{from{transform:scale(1);opacity:.9}to{transform:scale(2.4);opacity:0}}
+@media (prefers-reduced-motion:reduce){.gn-pin i::before{animation:none;opacity:.6}}
+
+/* The place itself */
+.gn-answer i{left:-.917em;top:-.917em;width:1.833em;height:1.833em;border:0;background:radial-gradient(circle,var(--c) 0 36%,#fff 40%)}
+.gn-answer span{bottom:1.25em;border-color:#fff;background:var(--c);font-size:1.083em}
